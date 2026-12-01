@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../data/data.dart';
 import '../../admin/admin_panel_screen.dart';
 import '../../auth/login_screen.dart';
+import '../../mentors/ui_designers_screen.dart';
 import '../../profile/edit_profile_screen.dart';
 import '../../requests/my_requests_screen.dart';
 
@@ -65,7 +66,10 @@ class _ProfileViewState extends State<ProfileView> {
 
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: () => AppState.instance.refreshCurrentUser(),
+        onRefresh: () async {
+          await AppState.instance.refreshCurrentUser();
+          await _loadPendingCount();
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 120),
@@ -300,7 +304,21 @@ class _ProfileViewState extends State<ProfileView> {
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 12,
-                      children: savedSkills.map((s) => _buildSkillChip(s, false)).toList(),
+                      children: savedSkills
+                          .map(
+                            (s) => GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => UIDesignersScreen(skillCategory: s),
+                                  ),
+                                );
+                              },
+                              child: _buildSkillChip(s, false),
+                            ),
+                          )
+                          .toList(),
                     ),
                   ),
                 ),
@@ -386,7 +404,7 @@ class _ProfileViewState extends State<ProfileView> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (user?.isAdmin == true)
+              if (user?.isAdmin == true) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: SizedBox(
@@ -427,43 +445,44 @@ class _ProfileViewState extends State<ProfileView> {
                       ),
                     ),
                   ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        AppState.instance.logout();
-                        Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute(builder: (_) => const LoginScreen()),
-                          (route) => false,
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.logout_rounded,
+                ),
+                const SizedBox(height: 12),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      AppState.instance.logout();
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (_) => const LoginScreen()),
+                        (route) => false,
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: Color(0xFFEF4444),
+                      size: 18,
+                    ),
+                    label: const Text(
+                      'Log Out',
+                      style: TextStyle(
                         color: Color(0xFFEF4444),
-                        size: 18,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
                       ),
-                      label: const Text(
-                        'Log Out',
-                        style: TextStyle(
-                          color: Color(0xFFEF4444),
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFFECACA), width: 1.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFFECACA), width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ),

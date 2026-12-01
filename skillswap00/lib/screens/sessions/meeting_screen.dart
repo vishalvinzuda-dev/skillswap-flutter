@@ -38,19 +38,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
   bool _isFrontCamera = true;
   bool _isTileExpanded = false;
 
-  // Mock in-meeting chat messages
-  final List<Map<String, String>> _chatMessages = [
-    {
-      'sender': 'Marcus Sterling',
-      'text': 'Hey! Ready when you are with the Figma links.',
-      'time': '12:40 PM',
-    },
-    {
-      'sender': 'You',
-      'text': 'Just pulled up the design system components!',
-      'time': '12:42 PM',
-    },
-  ];
+  // Meeting chat messages (loaded from Firebase RTDB when sessionId is set)
+  final List<Map<String, String>> _chatMessages = [];
+  String _sessionNotes = '';
 
   @override
   void initState() {
@@ -60,6 +50,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _startTimer();
     if (widget.sessionId != null) {
       _loadMessages();
+    } else {
+      _chatMessages.addAll([
+        {
+          'sender': widget.participantName,
+          'text': 'Hey! Ready when you are with the links.',
+          'time': '12:40 PM',
+        },
+      ]);
     }
   }
 
@@ -67,8 +65,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
     try {
       final detail = await AppState.instance.sessions.getSessionDetails(widget.sessionId!);
       final uid = AppState.instance.currentUserId;
-      if (mounted && detail.messages.isNotEmpty) {
+      if (mounted) {
         setState(() {
+          _sessionNotes = detail.notes;
           _chatMessages
             ..clear()
             ..addAll(detail.messages.map((m) => {
@@ -629,6 +628,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   // Agenda & Notes Sheet (Calendar Button)
   void _showAgendaSheet(BuildContext context) {
+    final noteController = TextEditingController(text: _sessionNotes);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -659,7 +659,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
             const SizedBox(height: 18),
             const Text(
-              'Meeting Agenda & Topics',
+              'Meeting Agenda & Notes',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
@@ -671,7 +671,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
             _buildAgendaItem('2. Design system component structure review', true),
             _buildAgendaItem('3. Interactive prototype polish & micro-interactions', false),
             _buildAgendaItem('4. Next career steps & Q&A discussion', false),
-            const SizedBox(height: 18),
+            if (_sessionNotes.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Saved Note: $_sessionNotes',
+                style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -683,23 +690,45 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 children: [
                   const Icon(Icons.edit_note_rounded, color: Color(0xFF94A3B8)),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: TextField(
-                      style: TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: 'Add a meeting note...',
+                      controller: noteController,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        hintText: 'Add or update meeting note...',
                         hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                         border: InputBorder.none,
                       ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF7555F6),
-                      shape: BoxShape.circle,
+                  GestureDetector(
+                    onTap: () async {
+                      final newNote = noteController.text.trim();
+                      setState(() => _sessionNotes = newNote);
+                      if (widget.sessionId != null) {
+                        await AppState.instance.sessions.updateSession(
+                          id: widget.sessionId!,
+                          notes: newNote,
+                        );
+                        AppState.instance.notifyDataChanged();
+                      }
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Meeting note saved to Firebase!'),
+                          backgroundColor: Color(0xFF10B981),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF7555F6),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 16),
                     ),
-                    child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 16),
                   ),
                 ],
               ),
@@ -860,7 +889,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   // In-call Chat Sheet
-  void _showChatSheet(BuildContext context) {
+  Future<void> _showChatSheet(BuildContext context) async {
+    if (widget.sessionId != null) {
+      await _loadMessages();
+      if (!context.mounted) return;
+    }
     final textController = TextEditingController();
     showModalBottomSheet(
       context: context,
@@ -903,7 +936,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 ),
                 const SizedBox(height: 14),
                 Expanded(
-                  child: ListView.builder(
+                  child: _chatMessages.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No messages yet. Say hello!',
+                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                          ),
+                        )
+                      : ListView.builder(
                     itemCount: _chatMessages.length,
                     itemBuilder: (ctx, i) {
                       final msg = _chatMessages[i];

@@ -21,13 +21,19 @@ class _FindMentorScreenState extends State<FindMentorScreen> {
   @override
   void initState() {
     super.initState();
+    AppState.instance.addListener(_onStateChanged);
     _loadInitial();
   }
 
   @override
   void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadMentors();
   }
 
   Future<void> _loadInitial() async {
@@ -35,7 +41,7 @@ class _FindMentorScreenState extends State<FindMentorScreen> {
       final cats = await AppState.instance.categories.getCategories(activeOnly: true);
       if (mounted && cats.isNotEmpty) {
         setState(() {
-          _categories = ['All', ...cats.take(4).map((c) => c.name)];
+          _categories = ['All', ...cats.map((c) => c.name)];
         });
       }
     } catch (_) {}

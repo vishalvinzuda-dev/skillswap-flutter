@@ -662,10 +662,24 @@ class _AdminUsersViewState extends State<AdminUsersView> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
                     Navigator.pop(ctx);
-                    Navigator.push(
-                      context,
+                    final targetId = user['id'] as int?;
+                    if (targetId != null) {
+                      try {
+                        final fullUser = await AppState.instance.users.getUserById(targetId);
+                        if (!mounted) return;
+                        nav.push(
+                          MaterialPageRoute(
+                            builder: (_) => EditProfileScreen(targetUser: fullUser),
+                          ),
+                        );
+                        return;
+                      } catch (_) {}
+                    }
+                    if (!mounted) return;
+                    nav.push(
                       MaterialPageRoute(
                         builder: (_) => const EditProfileScreen(),
                       ),

@@ -119,7 +119,11 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    final uid = currentUserId;
     _currentUser = null;
     notifyDataChanged();
+    if (uid > 0) {
+      auth.logout(uid).catchError((_) {});
+    }
   }
 }

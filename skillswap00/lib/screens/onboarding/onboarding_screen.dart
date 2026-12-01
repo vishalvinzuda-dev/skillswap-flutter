@@ -112,7 +112,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: ElevatedButton(
                   onPressed: _nextPage,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _currentIndex == 2
+                    backgroundColor: _currentIndex == 3
                         ? const Color(0xFF141927)
                         : const Color(0xFF7555F6),
                     shape: RoundedRectangleBorder(
@@ -124,14 +124,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        _currentIndex == 2 ? 'Get Started' : 'Next',
+                        _currentIndex == 3 ? 'Get Started' : 'Next',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      if (_currentIndex != 2) ...[
+                      if (_currentIndex != 3) ...[
                         const SizedBox(width: 8),
                         const Icon(
                           Icons.arrow_forward_rounded,
@@ -267,8 +267,8 @@ class _GoalStepState extends State<_GoalStep> {
     return GestureDetector(
       onTap: () {
         setState(() => _selected = index);
-        const levels = ['Beginner', 'Intermediate', 'Expert'];
-        AppState.instance.onboardingDraft.level = levels[index];
+        const goals = ['learn', 'teach', 'both'];
+        AppState.instance.onboardingDraft.goal = goals[index];
       },
       child: Container(
         padding: const EdgeInsets.all(16),

@@ -173,24 +173,36 @@ class _DesignSkillsScreenState extends State<DesignSkillsScreen> {
                     final title = titleCtrl.text.trim();
                     if (title.isEmpty) return;
                     Navigator.pop(ctx);
-                    await AppState.instance.skills.createSkill(
-                      categoryId: widget.categoryId ?? 1,
-                      title: title,
-                      description: descCtrl.text.trim(),
-                      level: level,
-                      tagLabel: widget.categoryTitle.replaceAll(' Skills', '').toUpperCase(),
-                      requestedByUserId: AppState.instance.currentUserId > 0
-                          ? AppState.instance.currentUserId
-                          : null,
-                      approvalStatus: 'Pending',
-                    );
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Skill proposal sent for Admin approval!'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
+                    try {
+                      await AppState.instance.skills.createSkill(
+                        categoryId: widget.categoryId ?? 1,
+                        title: title,
+                        description: descCtrl.text.trim(),
+                        level: level,
+                        tagLabel: widget.categoryTitle.replaceAll(' Skills', '').toUpperCase(),
+                        requestedByUserId: AppState.instance.currentUserId > 0
+                            ? AppState.instance.currentUserId
+                            : null,
+                        approvalStatus: 'Pending',
                       );
+                      AppState.instance.notifyDataChanged();
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Skill proposal sent for Admin approval!'),
+                            backgroundColor: Color(0xFF10B981),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.toString()),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
                     }
                   },
                   child: const Text('Submit for Approval', style: TextStyle(fontWeight: FontWeight.bold)),

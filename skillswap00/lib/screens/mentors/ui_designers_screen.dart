@@ -15,18 +15,25 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   bool _isLoading = true;
+  bool _showAllMentors = false;
   List<AppUser> _designers = [];
 
   @override
   void initState() {
     super.initState();
+    AppState.instance.addListener(_onStateChanged);
     _loadDesigners();
   }
 
   @override
   void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadDesigners();
   }
 
   Future<void> _loadDesigners() async {
@@ -47,9 +54,25 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
     }
   }
 
+  bool _matchesCategory(AppUser d) {
+    final rawCat = widget.skillCategory.trim();
+    if (rawCat.isEmpty || rawCat.toLowerCase() == 'ui designers') return true;
+    final normalized = rawCat
+        .replaceAll(RegExp(r'\s+Skills$', caseSensitive: false), '')
+        .trim()
+        .toLowerCase();
+    return d.skillsOffer.any((s) => s.toLowerCase().contains(normalized)) ||
+        d.title.toLowerCase().contains(normalized) ||
+        d.bio.toLowerCase().contains(normalized);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filtered = _designers.where((d) {
+    final categoryMatches = _designers.where(_matchesCategory).toList();
+    final baseList = (_showAllMentors || categoryMatches.isEmpty)
+        ? _designers
+        : categoryMatches;
+    final filtered = baseList.where((d) {
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         return d.name.toLowerCase().contains(q) ||
@@ -100,6 +123,20 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
                       ),
                     ),
                   ),
+                  if (widget.skillCategory.toLowerCase() != 'ui designers' &&
+                      categoryMatches.isNotEmpty)
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _showAllMentors = !_showAllMentors),
+                      child: Text(
+                        _showAllMentors ? 'Matched Only' : 'All Mentors',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF7555F6),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

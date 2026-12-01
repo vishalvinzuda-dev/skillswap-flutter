@@ -5,7 +5,7 @@ import '../mentors/expert_profile_screen.dart';
 import 'schedule_screen.dart';
 import 'meeting_screen.dart';
 
-class SessionDetailsScreen extends StatelessWidget {
+class SessionDetailsScreen extends StatefulWidget {
   final SessionModel? session;
   final int? sessionId;
   final String title;
@@ -34,7 +34,122 @@ class SessionDetailsScreen extends StatelessWidget {
   });
 
   @override
+  State<SessionDetailsScreen> createState() => _SessionDetailsScreenState();
+}
+
+class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
+  SessionModel? _liveSession;
+  AppUser? _partnerUser;
+
+  @override
+  void initState() {
+    super.initState();
+    _liveSession = widget.session;
+    AppState.instance.addListener(_onStateChanged);
+    _refreshSession();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _refreshSession();
+  }
+
+  Future<void> _refreshSession() async {
+    final id = widget.sessionId ?? widget.session?.id;
+    if (id == null || id <= 0) return;
+    try {
+      final fresh = await AppState.instance.sessions.getSessionDetails(id);
+      if (!mounted) return;
+      final uid = AppState.instance.currentUserId;
+      final partnerId =
+          fresh.hostUserId == uid ? fresh.guestUserId : fresh.hostUserId;
+      AppUser? partner;
+      if (partnerId > 0) {
+        try {
+          partner = await AppState.instance.users.getUserById(partnerId);
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() {
+          _liveSession = fresh;
+          if (partner != null) _partnerUser = partner;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _markCompleted() async {
+    final s = _liveSession;
+    final id = widget.sessionId ?? s?.id;
+    if (id == null) return;
+    try {
+      await AppState.instance.sessions.updateSession(
+        id: id,
+        status: 'Completed',
+      );
+      if (s?.swapRequestId != null) {
+        await AppState.instance.swaps.updateSwap(
+          id: s!.swapRequestId!,
+          status: 'Completed',
+        );
+        await AppState.instance.refreshCurrentUser();
+      } else {
+        AppState.instance.notifyDataChanged();
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Session marked as Completed!'),
+          backgroundColor: Color(0xFF10B981),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final s = _liveSession;
+    final uid = AppState.instance.currentUserId;
+    final title = s?.title ?? widget.title;
+    final status = s?.status ?? widget.status;
+    final dateMonth = s?.dateMonthShort ?? widget.dateMonth;
+    final dateDay = s?.dateDayText ?? widget.dateDay;
+    final dateYearText = s?.dateYearText ?? widget.dateYearText;
+    final timeRange = s?.timeRange ?? widget.timeRange;
+    final durationText = s?.durationText ?? widget.durationText;
+    final participantName = _partnerUser?.name ??
+        (s != null && uid > 0 ? s.participantNameFor(uid) : widget.participantName);
+    final participantRole = _partnerUser?.title ??
+        (s != null && uid > 0 ? s.participantRoleFor(uid) : widget.participantRole);
+    final partnerId = _partnerUser?.id ??
+        (s != null
+            ? (s.hostUserId == uid ? s.guestUserId : s.hostUserId)
+            : null);
+
+    final isCancelled = status == 'Cancelled';
+    final isCompleted = status == 'Completed';
+    final badgeBg = isCancelled
+        ? const Color(0xFFFEE2E2)
+        : isCompleted
+            ? const Color(0xFFEEF2FF)
+            : const Color(0xFFECFDF5);
+    final badgeFg = isCancelled
+        ? const Color(0xFFEF4444)
+        : isCompleted
+            ? const Color(0xFF4F46E5)
+            : const Color(0xFF10B981);
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -91,14 +206,14 @@ class SessionDetailsScreen extends StatelessWidget {
                   children: [
                     const SizedBox(height: 8),
 
-                    // Status Badge (Confirmed)
+                    // Status Badge
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFECFDF5),
+                        color: badgeBg,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -107,16 +222,16 @@ class SessionDetailsScreen extends StatelessWidget {
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF10B981),
+                            decoration: BoxDecoration(
+                              color: badgeFg,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
                             status,
-                            style: const TextStyle(
-                              color: Color(0xFF10B981),
+                            style: TextStyle(
+                              color: badgeFg,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -197,7 +312,7 @@ class SessionDetailsScreen extends StatelessWidget {
 
                           const SizedBox(width: 16),
 
-                          // Middle: Thursday, 2024 / Time
+                          // Middle: Date / Time
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,7 +369,43 @@ class SessionDetailsScreen extends StatelessWidget {
                       ),
                     ),
 
-                    const SizedBox(height: 32),
+                    if (s != null && s.notes.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'SESSION NOTES',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              s.notes,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF334155),
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 28),
 
                     // Participant Section Header
                     const Text(
@@ -276,9 +427,11 @@ class SessionDetailsScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (_) => ExpertProfileScreen(
+                              user: _partnerUser,
+                              userId: partnerId,
                               name: participantName,
                               role: participantRole,
-                              location: 'London, UK',
+                              location: _partnerUser?.location ?? '',
                             ),
                           ),
                         );
@@ -302,7 +455,6 @@ class SessionDetailsScreen extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            // Illustrated Avatar with Online Status Dot
                             Stack(
                               children: [
                                 Container(
@@ -319,7 +471,10 @@ class SessionDetailsScreen extends StatelessWidget {
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(14),
                                     child: CustomPaint(
-                                      painter: const IllustratedAvatarPainter(),
+                                      painter: IllustratedAvatarPainter(
+                                        accentColor: _partnerUser?.avatarColor ??
+                                            const Color(0xFF7555F6),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -330,7 +485,9 @@ class SessionDetailsScreen extends StatelessWidget {
                                     width: 11,
                                     height: 11,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF10B981),
+                                      color: (_partnerUser?.isOnline ?? true)
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFF94A3B8),
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: Colors.white,
@@ -344,7 +501,6 @@ class SessionDetailsScreen extends StatelessWidget {
 
                             const SizedBox(width: 16),
 
-                            // Details
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,7 +528,6 @@ class SessionDetailsScreen extends StatelessWidget {
                               ),
                             ),
 
-                            // Chevron circle button
                             Container(
                               width: 36,
                               height: 36,
@@ -393,73 +548,88 @@ class SessionDetailsScreen extends StatelessWidget {
 
                     const SizedBox(height: 32),
 
-                    // Meeting button
-                    _buildActionButton(
-                      context,
-                      icon: Icons.calendar_month_rounded,
-                      iconColor: const Color(0xFF7555F6),
-                      borderColor: const Color(0xFF7555F6),
-                      label: 'Meeting',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => MeetingScreen(
-                              sessionId: sessionId ?? session?.id,
-                              title: title,
-                              participantName: participantName,
-                              participantRole: participantRole,
-                              durationText: durationText,
-                              timeRange: timeRange,
+                    if (!isCancelled) ...[
+                      // Meeting button
+                      _buildActionButton(
+                        context,
+                        icon: Icons.calendar_month_rounded,
+                        iconColor: const Color(0xFF7555F6),
+                        borderColor: const Color(0xFF7555F6),
+                        label: 'Meeting',
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => MeetingScreen(
+                                sessionId: widget.sessionId ?? s?.id,
+                                title: title,
+                                participantName: participantName,
+                                participantRole: participantRole,
+                                durationText: durationText,
+                                timeRange: timeRange,
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
+                          );
+                        },
+                      ),
 
-                    const SizedBox(height: 14),
+                      const SizedBox(height: 14),
 
-                    // Reschedule button
-                    _buildActionButton(
-                      context,
-                      icon: Icons.history_rounded,
-                      iconColor: const Color(0xFF64748B),
-                      borderColor: const Color(0xFFE2E8F0),
-                      label: 'Reschedule',
-                      onTap: () {
-                        Navigator.push(
+                      if (!isCompleted) ...[
+                        // Reschedule button
+                        _buildActionButton(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => RescheduleScreen(
-                              session: session,
-                              sessionId: sessionId ?? session?.id,
-                              participantName: participantName,
-                              participantRole: participantRole,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                          icon: Icons.history_rounded,
+                          iconColor: const Color(0xFF64748B),
+                          borderColor: const Color(0xFFE2E8F0),
+                          label: 'Reschedule',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => RescheduleScreen(
+                                  session: s,
+                                  sessionId: widget.sessionId ?? s?.id,
+                                  participantName: participantName,
+                                  participantRole: participantRole,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
 
-                    const SizedBox(height: 24),
+                        const SizedBox(height: 14),
 
-                    // Cancel Session text button
-                    Center(
-                      child: GestureDetector(
-                        onTap: () => _showCancelDialog(context),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            'Cancel Session',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFFEF4444),
+                        _buildActionButton(
+                          context,
+                          icon: Icons.check_circle_outline_rounded,
+                          iconColor: const Color(0xFF10B981),
+                          borderColor: const Color(0xFFBBF7D0),
+                          label: 'Mark Session Completed',
+                          onTap: _markCompleted,
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // Cancel Session text button
+                        Center(
+                          child: GestureDetector(
+                            onTap: () => _showCancelDialog(context),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                'Cancel Session',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFEF4444),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                      ],
+                    ],
 
                     const SizedBox(height: 20),
                   ],
@@ -535,7 +705,7 @@ class SessionDetailsScreen extends StatelessWidget {
               ),
             ),
             onPressed: () async {
-              final id = sessionId ?? session?.id;
+              final id = widget.sessionId ?? _liveSession?.id;
               if (id != null) {
                 await AppState.instance.sessions.updateSession(
                   id: id,

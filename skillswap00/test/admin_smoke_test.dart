@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skillswap00/data/data.dart';
 import 'package:skillswap00/resources/theme/app_theme.dart';
 import 'package:skillswap00/screens/admin/admin_activity_log_screen.dart';
 import 'package:skillswap00/screens/admin/admin_category_management_screen.dart';
@@ -11,6 +12,14 @@ import 'package:skillswap00/screens/auth/login_screen.dart';
 
 void main() {
   testWidgets('Full Admin flow from LoginScreen works on mobile viewport with AppTheme.lightTheme', (tester) async {
+    AppState.instance.configureRepositories(
+      auth: _FakeAuthRepository(),
+      users: _FakeUserRepository(),
+      categories: _FakeCategoryRepository(),
+      skills: _FakeSkillRepository(),
+      admin: _FakeAdminRepository(),
+    );
+
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -59,7 +68,7 @@ void main() {
     expect(find.text('User Settings'), findsOneWidget);
     await tester.tap(find.text('User Details'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Add').first);
+    await tester.tap(find.text('Add').first);
     await tester.pumpAndSettle();
     expect(find.text('Create New User'), findsWidgets);
     await tester.tapAt(const Offset(10, 10));
@@ -70,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Skill Requests'), findsOneWidget);
     expect(find.text('Advanced Prompt Engineering'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Add').last);
+    await tester.tap(find.text('Add').last);
     await tester.pumpAndSettle();
     expect(find.text('Create Skill'), findsWidgets);
     await tester.tapAt(const Offset(10, 10));
@@ -101,6 +110,191 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Swaps & Sessions CRUD'), findsOneWidget);
   });
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  @override
+  Future<AppUser> login({
+    required String email,
+    required String password,
+    bool requireAdmin = false,
+  }) async {
+    return const AppUser(
+      id: 1,
+      uid: 'usr_admin',
+      name: 'John Admin',
+      email: 'john@skillswap.com',
+      role: 'Admin',
+      title: 'Platform Administrator',
+      bio: 'Admin',
+      location: 'San Francisco, CA',
+      avatarColorHex: '#7555F6',
+      avatarUrl: '',
+      goal: 'both',
+      experienceLevel: 'Intermediate',
+      status: 'Active',
+      isVerified: true,
+      isOnline: true,
+      rating: 5,
+      swapsCount: 0,
+      skillsCount: 0,
+      skillsOffer: [],
+      skillsLearn: [],
+      bookmarkedSkills: [],
+      createdAt: '2026-12-01 06:00:00',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeUserRepository implements UserRepository {
+  @override
+  Future<List<AppUser>> getUsers({
+    bool mentorsOnly = false,
+    int? excludeUserId,
+    String? status,
+    String? role,
+    String? query,
+    String? category,
+  }) async {
+    return const [
+      AppUser(
+        id: 2,
+        uid: 'usr_sarah',
+        name: 'Sarah Jenkins',
+        email: 'sarah.j@uxdesign.com',
+        role: 'Senior Mentor',
+        title: 'Senior UI Designer',
+        bio: 'Bio',
+        location: 'San Francisco, CA',
+        avatarColorHex: '#38BDF8',
+        avatarUrl: '',
+        goal: 'both',
+        experienceLevel: 'Intermediate',
+        status: 'Active',
+        isVerified: true,
+        isOnline: true,
+        rating: 4.95,
+        swapsCount: 24,
+        skillsCount: 0,
+        skillsOffer: ['UI Design'],
+        skillsLearn: ['French'],
+        bookmarkedSkills: [],
+        createdAt: '2026-12-01 06:00:00',
+      ),
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCategoryRepository implements CategoryRepository {
+  @override
+  Future<List<CategoryModel>> getCategories({
+    bool activeOnly = false,
+    String? query,
+  }) async {
+    return [
+      const CategoryModel(
+        id: 1,
+        uid: 'cat_design',
+        name: 'Design',
+        slug: 'design',
+        description: 'UI/UX and Figma',
+        iconKey: 'palette',
+        colorHex: '#7555F6',
+        isActive: true,
+        sortOrder: 1,
+        skillsCount: 6,
+      ),
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeSkillRepository implements SkillRepository {
+  @override
+  Future<List<SkillModel>> getSkills({
+    int? userId,
+    int? categoryId,
+    String? categoryName,
+    String? approvalStatus,
+    bool featuredOnly = false,
+    String? query,
+  }) async {
+    return [
+      const SkillModel(
+        id: 14,
+        uid: 'sk_prompt_eng',
+        categoryId: 2,
+        categoryName: 'Development',
+        title: 'Advanced Prompt Engineering',
+        description: 'LLM optimization and RAG',
+        level: 'Advanced',
+        sessionsFormat: '4 Sessions • 1 hr each',
+        iconKey: 'psychology',
+        tagLabel: 'AI & TECH',
+        tagBgHex: '#E0F2FE',
+        tagTextHex: '#0284C7',
+        requestedByUserId: 3,
+        requesterName: 'Alex Johnson',
+        approvalStatus: 'Pending',
+        isFeatured: false,
+        isBookmarked: false,
+        createdAt: '2026-12-01 06:00:00',
+      ),
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAdminRepository implements AdminRepository {
+  @override
+  Future<AdminDashboardData> getDashboard() async {
+    return const AdminDashboardData(
+      stats: AdminStats(
+        totalUsers: 13,
+        activeSwaps: 5,
+        totalMentors: 9,
+        newSignups: 2,
+        activeToday: 10,
+        pendingSkills: 1,
+        totalCategories: 8,
+        totalSessions: 7,
+      ),
+      recentActivities: [],
+      announcements: [],
+      settings: PlatformSettingsModel(
+        maintenanceMode: false,
+        pushNotifications: true,
+        emailAlerts: false,
+        adminEmail: 'john@skillswap.com',
+      ),
+    );
+  }
+
+  @override
+  Future<List<ActivityLogModel>> getActivityLogs({String type = 'All'}) async => const [];
+
+  @override
+  Future<PlatformSettingsModel> getSettings() async {
+    return const PlatformSettingsModel(
+      maintenanceMode: false,
+      pushNotifications: true,
+      emailAlerts: false,
+      adminEmail: 'john@skillswap.com',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeApiHttpOverrides extends HttpOverrides {

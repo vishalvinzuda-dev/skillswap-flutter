@@ -33,6 +33,22 @@ class IncomingRequestScreen extends StatefulWidget {
 
 class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
   bool _isProcessing = false;
+  AppUser? _senderUser;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSenderDetails();
+  }
+
+  Future<void> _loadSenderDetails() async {
+    final senderId = widget.swapRequest?.senderId;
+    if (senderId == null || senderId <= 0) return;
+    try {
+      final u = await AppState.instance.users.getUserById(senderId);
+      if (mounted) setState(() => _senderUser = u);
+    } catch (_) {}
+  }
 
   Future<void> _handleAccept() async {
     setState(() => _isProcessing = true);
@@ -41,7 +57,16 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
       final swap = widget.swapRequest;
       if (swap != null) {
         await AppState.instance.swaps.updateSwap(id: swap.id, status: 'Accepted');
-        createdSession = await AppState.instance.sessions.createSession(
+        final existingSessions = await AppState.instance.sessions.getSessions(
+          userId: swap.recipientId,
+        );
+        for (final s in existingSessions) {
+          if (s.swapRequestId == swap.id) {
+            createdSession = s;
+            break;
+          }
+        }
+        createdSession ??= await AppState.instance.sessions.createSession(
           swapRequestId: swap.id,
           hostUserId: swap.recipientId,
           guestUserId: swap.senderId,
@@ -143,14 +168,17 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final senderName = widget.swapRequest?.senderName ?? widget.senderName;
+    final senderName = _senderUser?.name ?? widget.swapRequest?.senderName ?? widget.senderName;
     final senderOffering = widget.swapRequest?.offeredSkill ?? widget.senderOffering;
     final requestedSkill = widget.swapRequest?.wantedSkill ?? widget.requestedSkill;
     final personalNote = (widget.swapRequest?.personalNote.isNotEmpty ?? false)
         ? widget.swapRequest!.personalNote
         : widget.personalNote;
     final timestamp = widget.swapRequest?.timeLabel ?? widget.timestamp;
-    final rating = widget.swapRequest?.senderRating ?? widget.rating;
+    final rating = _senderUser?.rating ?? widget.swapRequest?.senderRating ?? widget.rating;
+    final tags = (_senderUser != null && _senderUser!.skillsOffer.isNotEmpty)
+        ? _senderUser!.skillsOffer
+        : widget.tags;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -204,7 +232,7 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildSenderCard(senderName, senderOffering, rating),
+                    _buildSenderCard(senderName, senderOffering, rating, tags),
                     const SizedBox(height: 16),
                     _buildRequestedSkillCard(requestedSkill),
                     const SizedBox(height: 28),
@@ -300,7 +328,12 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
     );
   }
 
-  Widget _buildSenderCard(String senderName, String senderOffering, double rating) {
+  Widget _buildSenderCard(
+    String senderName,
+    String senderOffering,
+    double rating,
+    List<String> tags,
+  ) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -394,7 +427,7 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: widget.tags.map((tag) {
+            children: tags.map((tag) {
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(

@@ -250,12 +250,13 @@ class _HomeViewState extends State<HomeView> {
                             children: [
                               GestureDetector(
                                 onTap: () {
+                                  final targetUserId = featured?.requestedByUserId ?? featuredMentor?.id;
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) => ExpertProfileScreen(
-                                        user: featuredMentor,
-                                        userId: featuredMentor?.id,
+                                        user: targetUserId == featuredMentor?.id ? featuredMentor : null,
+                                        userId: targetUserId,
                                         name: featured?.requesterName ??
                                             featuredMentor?.name ??
                                             'Sarah Jenkins',

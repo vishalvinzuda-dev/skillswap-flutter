@@ -17,7 +17,18 @@ class _AdminCategoryManagementScreenState
   @override
   void initState() {
     super.initState();
+    AppState.instance.addListener(_onStateChanged);
     _loadCategories();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadCategories();
   }
 
   Future<void> _loadCategories() async {

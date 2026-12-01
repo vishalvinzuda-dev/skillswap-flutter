@@ -3,7 +3,8 @@ import '../../data/data.dart';
 import '../auth/login_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key});
+  final AppUser? targetUser;
+  const EditProfileScreen({super.key, this.targetUser});
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -17,7 +18,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final List<String> _skillsToLearn;
   late final List<String> _skillsToOffer;
   Color _avatarColor = const Color(0xFF38BDF8);
+  String _avatarUrl = '';
   bool _isSaving = false;
+  List<String> _catalogSuggestions = const [
+    'Python',
+    'Figma',
+    'React',
+    'Public Speaking',
+    'Piano',
+    'Photography',
+    'UI Design',
+    'Flutter',
+  ];
 
   final List<Color> _availableAvatarColors = const [
     Color(0xFF38BDF8), // Sky Blue (default)
@@ -31,7 +43,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final user = AppState.instance.currentUser;
+    final user = widget.targetUser ?? AppState.instance.currentUser;
     _nameController = TextEditingController(text: user?.name ?? 'Sarah Jenkins');
     _bioController = TextEditingController(
       text: user?.bio ??
@@ -42,7 +54,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _skillsToOffer = List<String>.from(user?.skillsOffer ?? ['UI Design', 'Figma']);
     if (user != null) {
       _avatarColor = user.avatarColor;
+      _avatarUrl = user.avatarUrl;
     }
+    _loadSkillSuggestions();
+  }
+
+  Future<void> _loadSkillSuggestions() async {
+    try {
+      final skills = await AppState.instance.skills.getSkills(approvalStatus: 'Approved');
+      if (mounted && skills.isNotEmpty) {
+        setState(() {
+          _catalogSuggestions = skills.map((s) => s.title).toSet().toList();
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -248,17 +273,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
-                      Icons.camera_alt_rounded,
+                      Icons.link_rounded,
                       color: Color(0xFF7555F6),
                       size: 22,
                     ),
                   ),
                   title: const Text(
-                    'Take a Photo',
+                    'Set Avatar Image URL',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: Color(0xFF141A28),
                     ),
+                  ),
+                  subtitle: Text(
+                    _avatarUrl.isNotEmpty ? _avatarUrl : 'Optional profile photo link',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                   ),
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
@@ -266,56 +297,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Text('Camera opened: Photo captured!'),
-                        backgroundColor: const Color(0xFF7555F6),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.photo_library_rounded,
-                      color: Color(0xFF7555F6),
-                      size: 22,
-                    ),
-                  ),
-                  title: const Text(
-                    'Choose from Gallery',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF141A28),
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Text('Gallery opened: Image selected!'),
-                        backgroundColor: const Color(0xFF7555F6),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    );
+                    _showAvatarUrlDialog();
                   },
                 ),
               ],
@@ -326,19 +308,52 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
+  void _showAvatarUrlDialog() {
+    final urlCtrl = TextEditingController(text: _avatarUrl);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Profile Photo URL',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        content: TextField(
+          controller: urlCtrl,
+          decoration: InputDecoration(
+            hintText: 'https://example.com/avatar.png',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              setState(() => _avatarUrl = urlCtrl.text.trim());
+              Navigator.pop(ctx);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF7555F6),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showAddSkillDialog({bool isOffer = false}) {
     final targetList = isOffer ? _skillsToOffer : _skillsToLearn;
     final skillController = TextEditingController();
-    final suggestions = [
-      'Python',
-      'Figma',
-      'React',
-      'Public Speaking',
-      'Piano',
-      'Photography',
-      'UI Design',
-      'Flutter',
-    ].where((s) => !targetList.contains(s)).toList();
+    final suggestions = _catalogSuggestions
+        .where((s) => !targetList.contains(s))
+        .take(10)
+        .toList();
 
     showDialog(
       context: context,
@@ -520,7 +535,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     setState(() => _isSaving = true);
     try {
-      final uid = AppState.instance.currentUserId;
+      final uid = widget.targetUser?.id ?? AppState.instance.currentUserId;
       if (uid > 0) {
         final updated = await AppState.instance.users.updateUser(
           id: uid,
@@ -528,10 +543,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           bio: _bioController.text.trim(),
           location: _locationController.text.trim(),
           avatarColorHex: DataVisualMapper.toHexColor(_avatarColor),
+          avatarUrl: _avatarUrl,
           skillsOffer: _skillsToOffer,
           skillsLearn: _skillsToLearn,
         );
-        AppState.instance.setCurrentUser(updated);
+        if (uid == AppState.instance.currentUserId) {
+          AppState.instance.setCurrentUser(updated);
+        } else {
+          AppState.instance.notifyDataChanged();
+        }
       }
 
       if (!mounted) return;

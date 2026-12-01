@@ -28,6 +28,15 @@ abstract class AuthRepository {
     required String newPassword,
   });
 
+  Future<String> requestPasswordReset({required String email});
+
+  Future<bool> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  });
+
+  Future<void> logout(int userId);
+
   Future<void> changePassword({
     required int userId,
     required String currentPassword,
@@ -69,6 +78,7 @@ abstract class UserRepository {
     String? bio,
     String? location,
     String? avatarColorHex,
+    String? avatarUrl,
     String? status,
     bool? isVerified,
     List<String>? skillsOffer,
@@ -76,6 +86,17 @@ abstract class UserRepository {
   });
 
   Future<void> deleteUser(int id);
+
+  Future<void> reportUser({
+    required int reporterId,
+    required int reportedUserId,
+    String reason = '',
+  });
+
+  Future<void> blockUser({
+    required int userId,
+    required int targetUserId,
+  });
 }
 
 abstract class CategoryRepository {

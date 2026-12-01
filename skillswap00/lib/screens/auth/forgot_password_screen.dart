@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import 'auth_widgets.dart';
 import 'verify_email_screen.dart';
 
@@ -11,11 +12,48 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
+  bool _isSending = false;
 
   @override
   void dispose() {
     _emailController.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid email address.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final code = await AppState.instance.auth.requestPasswordReset(email: email);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VerifyEmailScreen(email: email, demoCode: code),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -50,7 +88,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Don\'t worry! Enter your email below\nand we\'ll send you a recovery link.',
+                        'Don\'t worry! Enter your email below\nand we\'ll send you a verification code.',
                         style: TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
                       ),
                       const SizedBox(height: 32),
@@ -90,21 +128,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                       const Spacer(),
                       const SizedBox(height: 24),
-                      buildButton('Verify my Mail', () {
-                        final email = _emailController.text.trim();
-                        if (email.isEmpty || !email.contains('@')) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Please enter a valid email address.')),
-                          );
-                          return;
-                        }
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => VerifyEmailScreen(email: email),
-                          ),
-                        );
-                      }),
+                      buildButton(
+                        'Verify my Mail',
+                        _isSending ? null : _submit,
+                        isLoading: _isSending,
+                      ),
                       const SizedBox(height: 16),
                       Center(
                         child: GestureDetector(

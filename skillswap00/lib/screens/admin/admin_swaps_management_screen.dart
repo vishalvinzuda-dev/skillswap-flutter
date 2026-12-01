@@ -388,7 +388,10 @@ class _AdminSwapsManagementScreenState extends State<AdminSwapsManagementScreen>
                     ),
                   ),
                   DropdownButton<String>(
-                    value: s.status,
+                    value: const ['Pending', 'Accepted', 'Completed', 'Declined', 'Cancelled']
+                            .contains(s.status)
+                        ? s.status
+                        : 'Pending',
                     underline: const SizedBox.shrink(),
                     items: const ['Pending', 'Accepted', 'Completed', 'Declined', 'Cancelled']
                         .map((st) => DropdownMenuItem(value: st, child: Text(st, style: const TextStyle(fontSize: 12))))
@@ -451,7 +454,10 @@ class _AdminSwapsManagementScreenState extends State<AdminSwapsManagementScreen>
                     ),
                   ),
                   DropdownButton<String>(
-                    value: ses.status,
+                    value: const ['Confirmed', 'Pending', 'Completed', 'Cancelled']
+                            .contains(ses.status)
+                        ? ses.status
+                        : 'Confirmed',
                     underline: const SizedBox.shrink(),
                     items: const ['Confirmed', 'Pending', 'Completed', 'Cancelled']
                         .map((st) => DropdownMenuItem(value: st, child: Text(st, style: const TextStyle(fontSize: 12))))

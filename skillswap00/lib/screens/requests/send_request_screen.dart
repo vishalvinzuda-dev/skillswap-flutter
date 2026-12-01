@@ -91,9 +91,38 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
       ];
     }
     _selectedSkillId = _skills.first.id;
+    if (userOffer.isEmpty) {
+      _loadCatalogSkills();
+    }
     if (_resolvedRecipientId == null) {
       _lookupRecipient();
     }
+  }
+
+  Future<void> _loadCatalogSkills() async {
+    try {
+      final catalog = await AppState.instance.skills.getSkills(approvalStatus: 'Approved');
+      if (!mounted || catalog.isEmpty) return;
+      final palette = [
+        (Icons.code_rounded, const Color(0xFF4F46E5), const Color(0xFFEEF2FF)),
+        (Icons.terminal_rounded, const Color(0xFF06B6D4), const Color(0xFFECFEFF)),
+        (Icons.translate_rounded, const Color(0xFFEF4444), const Color(0xFFFEE2E2)),
+        (Icons.palette_outlined, const Color(0xFF7555F6), const Color(0xFFF3E8FF)),
+      ];
+      setState(() {
+        _skills = List.generate(catalog.take(6).length, (i) {
+          final p = palette[i % palette.length];
+          return SkillOption(
+            id: 'cat_${catalog[i].id}',
+            title: catalog[i].title,
+            icon: p.$1,
+            iconColor: p.$2,
+            iconBgColor: p.$3,
+          );
+        });
+        _selectedSkillId = _skills.first.id;
+      });
+    } catch (_) {}
   }
 
   Future<void> _lookupRecipient() async {
@@ -130,6 +159,18 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not resolve recipient user.')),
+        );
+      }
+      return;
+    }
+
+    if (recipientId == senderId) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You cannot send a swap request to yourself.'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
       return;

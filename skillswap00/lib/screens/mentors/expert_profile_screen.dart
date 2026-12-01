@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../data/data.dart';
 import '../requests/send_request_screen.dart';
 
@@ -118,7 +119,11 @@ class _ExpertProfileScreenState extends State<ExpertProfileScreen> {
                     ),
                   ),
                   GestureDetector(
-                    onTap: () {
+                    onTap: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: 'skillswap://mentor/${u?.uid ?? displayName}'),
+                      );
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text('Profile link copied to clipboard!'),
@@ -145,16 +150,36 @@ class _ExpertProfileScreenState extends State<ExpertProfileScreen> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    onSelected: (value) {
+                    onSelected: (value) async {
+                      final currentUid = AppState.instance.currentUserId;
+                      final targetId = u?.id ?? widget.userId;
+                      if (value == 'report' && targetId != null) {
+                        await AppState.instance.users.reportUser(
+                          reporterId: currentUid,
+                          reportedUserId: targetId,
+                          reason: 'Reported from ExpertProfileScreen',
+                        );
+                        AppState.instance.notifyDataChanged();
+                      } else if (value == 'block' && currentUid > 0 && targetId != null) {
+                        await AppState.instance.users.blockUser(
+                          userId: currentUid,
+                          targetUserId: targetId,
+                        );
+                        await AppState.instance.refreshCurrentUser();
+                      }
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
                             value == 'report'
-                                ? 'Report submitted for review.'
+                                ? 'Report submitted to Firebase for Admin review.'
                                 : 'User blocked.',
                           ),
                         ),
                       );
+                      if (value == 'block') {
+                        Navigator.pop(context);
+                      }
                     },
                     itemBuilder: (context) => [
                       const PopupMenuItem(

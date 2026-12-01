@@ -246,9 +246,12 @@ class _CalendarViewState extends State<CalendarView> {
                           width: 2,
                         ),
                       ),
-                      child: const CircleAvatar(
-                        backgroundColor: Color(0xFFE2E8F0),
-                        child: Icon(Icons.person, color: Color(0xFF7555F6)),
+                      child: CircleAvatar(
+                        backgroundColor: AppState.instance.currentUser?.avatarColor ?? const Color(0xFFE2E8F0),
+                        child: Icon(
+                          Icons.person,
+                          color: AppState.instance.currentUser != null ? Colors.white : const Color(0xFF7555F6),
+                        ),
                       ),
                     ),
                   ),

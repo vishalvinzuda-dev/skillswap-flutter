@@ -119,7 +119,7 @@ class SkillModel {
       tagBgHex: (map['tag_bg_hex'] ?? '#EEF2FF').toString(),
       tagTextHex: (map['tag_text_hex'] ?? '#4F46E5').toString(),
       requestedByUserId: (map['requested_by_user_id'] as num?)?.toInt(),
-      requesterName: map['requester_name']?.toString(),
+      requesterName: (map['requester_name'] ?? map['requested_by_name'])?.toString(),
       approvalStatus: (map['approval_status'] ?? 'Approved').toString(),
       isFeatured: map['is_featured'] == true || map['is_featured'] == 1,
       isBookmarked: map['is_bookmarked'] == true || map['is_bookmarked'] == 1,

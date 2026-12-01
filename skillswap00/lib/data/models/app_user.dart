@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 class DataVisualMapper {
   DataVisualMapper._();
 
-  static Color parseHexColor(String? hex, {Color fallback = const Color(0xFF7555F6)}) {
+  static Color parseHexColor(
+    String? hex, {
+    Color fallback = const Color(0xFF7555F6),
+  }) {
     if (hex == null || hex.trim().isEmpty) return fallback;
     final clean = hex.trim().replaceAll('#', '');
     if (clean.length == 6) {
@@ -88,7 +91,20 @@ class DataVisualMapper {
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     if (diff.inDays == 1) return 'Yesterday';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }
 }
@@ -116,6 +132,7 @@ class AppUser {
   final List<String> skillsOffer;
   final List<String> skillsLearn;
   final List<String> bookmarkedSkills;
+  final List<int> blockedUserIds;
   final String createdAt;
 
   const AppUser({
@@ -140,14 +157,26 @@ class AppUser {
     required this.skillsOffer,
     required this.skillsLearn,
     required this.bookmarkedSkills,
+    this.blockedUserIds = const [],
     required this.createdAt,
   });
 
-  Color get avatarColor => DataVisualMapper.parseHexColor(avatarColorHex, fallback: const Color(0xFF38BDF8));
+  Color get avatarColor => DataVisualMapper.parseHexColor(
+    avatarColorHex,
+    fallback: const Color(0xFF38BDF8),
+  );
   bool get isAdmin => role.toLowerCase() == 'admin';
-  String get joinedLabel => 'Joined ${DataVisualMapper.formatRelativeTime(createdAt)}';
+  String get joinedLabel =>
+      'Joined ${DataVisualMapper.formatRelativeTime(createdAt)}';
 
   factory AppUser.fromMap(Map<String, dynamic> map) {
+    final offer = List<String>.from((map['skills_offer'] as List?) ?? const []);
+    final learn = List<String>.from((map['skills_learn'] as List?) ?? const []);
+    final rawSkillsCount = (map['skills_count'] as num?)?.toInt() ?? 0;
+    final blocked = ((map['blocked_users'] as List?) ?? const [])
+        .map((e) => (e as num?)?.toInt())
+        .whereType<int>()
+        .toList();
     return AppUser(
       id: (map['id'] as num?)?.toInt() ?? 0,
       uid: (map['uid'] ?? '').toString(),
@@ -166,35 +195,41 @@ class AppUser {
       isOnline: map['is_online'] == true || map['is_online'] == 1,
       rating: (map['rating'] as num?)?.toDouble() ?? 5.0,
       swapsCount: (map['swaps_count'] as num?)?.toInt() ?? 0,
-      skillsCount: (map['skills_count'] as num?)?.toInt() ?? 0,
-      skillsOffer: List<String>.from((map['skills_offer'] as List?) ?? const []),
-      skillsLearn: List<String>.from((map['skills_learn'] as List?) ?? const []),
-      bookmarkedSkills: List<String>.from((map['bookmarked_skills'] as List?) ?? const []),
+      skillsCount: rawSkillsCount > 0
+          ? rawSkillsCount
+          : (offer.length + learn.length),
+      skillsOffer: offer,
+      skillsLearn: learn,
+      bookmarkedSkills: List<String>.from(
+        (map['bookmarked_skills'] as List?) ?? const [],
+      ),
+      blockedUserIds: blocked,
       createdAt: (map['created_at'] ?? '').toString(),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'uid': uid,
-        'name': name,
-        'email': email,
-        'role': role,
-        'title': title,
-        'bio': bio,
-        'location': location,
-        'avatar_color': avatarColorHex,
-        'avatar_url': avatarUrl,
-        'goal': goal,
-        'experience_level': experienceLevel,
-        'status': status,
-        'is_verified': isVerified,
-        'is_online': isOnline,
-        'rating': rating,
-        'swaps_count': swapsCount,
-        'skills_offer': skillsOffer,
-        'skills_learn': skillsLearn,
-      };
+    'id': id,
+    'uid': uid,
+    'name': name,
+    'email': email,
+    'role': role,
+    'title': title,
+    'bio': bio,
+    'location': location,
+    'avatar_color': avatarColorHex,
+    'avatar_url': avatarUrl,
+    'goal': goal,
+    'experience_level': experienceLevel,
+    'status': status,
+    'is_verified': isVerified,
+    'is_online': isOnline,
+    'rating': rating,
+    'swaps_count': swapsCount,
+    'skills_offer': skillsOffer,
+    'skills_learn': skillsLearn,
+    'blocked_users': blockedUserIds,
+  };
 
   AppUser copyWith({
     String? name,
@@ -203,10 +238,12 @@ class AppUser {
     String? bio,
     String? location,
     String? avatarColorHex,
+    String? avatarUrl,
     String? status,
     List<String>? skillsOffer,
     List<String>? skillsLearn,
     List<String>? bookmarkedSkills,
+    List<int>? blockedUserIds,
   }) {
     final offer = skillsOffer ?? this.skillsOffer;
     final learn = skillsLearn ?? this.skillsLearn;
@@ -220,7 +257,7 @@ class AppUser {
       bio: bio ?? this.bio,
       location: location ?? this.location,
       avatarColorHex: avatarColorHex ?? this.avatarColorHex,
-      avatarUrl: avatarUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       goal: goal,
       experienceLevel: experienceLevel,
       status: status ?? this.status,
@@ -232,6 +269,7 @@ class AppUser {
       skillsOffer: offer,
       skillsLearn: learn,
       bookmarkedSkills: bookmarkedSkills ?? this.bookmarkedSkills,
+      blockedUserIds: blockedUserIds ?? this.blockedUserIds,
       createdAt: createdAt,
     );
   }
