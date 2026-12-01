@@ -88,9 +88,9 @@ class _DesignSkillsScreenState extends State<DesignSkillsScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }

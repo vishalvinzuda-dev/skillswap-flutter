@@ -1,0 +1,11 @@
+specVersion: "v1"
+serviceId: "skill-swap-efe06-service"
+location: "asia-south1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "fdcdb"
+      cloudSql:
+        instanceId: "skill-swap-efe06-fdc"
+connectorDirs: ["./connector"]

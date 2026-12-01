@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'models/app_user.dart';
-import 'repositories/mysql_repositories.dart';
 import 'repositories/repositories.dart';
-import 'services/api_client.dart';
+import 'repositories/rtdb_repositories.dart';
 
 class OnboardingDraft {
   String goal = 'both';
@@ -13,30 +12,46 @@ class OnboardingDraft {
   String email = '';
 }
 
-/// Central application state & dependency container.
-/// Swapping from MySQL to Firebase only requires replacing the repository
-/// implementations wired here.
+/// Central application state & dependency container backed by Firebase Realtime Database.
 class AppState extends ChangeNotifier {
   AppState._() {
-    final api = ApiClient();
-    auth = MySqlAuthRepository(api);
-    users = MySqlUserRepository(api);
-    categories = MySqlCategoryRepository(api);
-    skills = MySqlSkillRepository(api);
-    swaps = MySqlSwapRepository(api);
-    sessions = MySqlSessionRepository(api);
-    admin = MySqlAdminRepository(api);
+    auth = RtdbAuthRepository();
+    users = RtdbUserRepository();
+    categories = RtdbCategoryRepository();
+    skills = RtdbSkillRepository();
+    swaps = RtdbSwapRepository();
+    sessions = RtdbSessionRepository();
+    admin = RtdbAdminRepository();
   }
 
   static final AppState instance = AppState._();
 
-  late final AuthRepository auth;
-  late final UserRepository users;
-  late final CategoryRepository categories;
-  late final SkillRepository skills;
-  late final SwapRepository swaps;
-  late final SessionRepository sessions;
-  late final AdminRepository admin;
+  late AuthRepository auth;
+  late UserRepository users;
+  late CategoryRepository categories;
+  late SkillRepository skills;
+  late SwapRepository swaps;
+  late SessionRepository sessions;
+  late AdminRepository admin;
+
+  @visibleForTesting
+  void configureRepositories({
+    AuthRepository? auth,
+    UserRepository? users,
+    CategoryRepository? categories,
+    SkillRepository? skills,
+    SwapRepository? swaps,
+    SessionRepository? sessions,
+    AdminRepository? admin,
+  }) {
+    if (auth != null) this.auth = auth;
+    if (users != null) this.users = users;
+    if (categories != null) this.categories = categories;
+    if (skills != null) this.skills = skills;
+    if (swaps != null) this.swaps = swaps;
+    if (sessions != null) this.sessions = sessions;
+    if (admin != null) this.admin = admin;
+  }
 
   final OnboardingDraft onboardingDraft = OnboardingDraft();
 

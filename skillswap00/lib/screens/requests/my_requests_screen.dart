@@ -78,9 +78,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
           duration: const Duration(seconds: 2),
         ),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
@@ -90,9 +90,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
       await AppState.instance.swaps.updateSwap(id: item.id, status: 'Cancelled');
       AppState.instance.notifyDataChanged();
       await _loadSwaps();
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "124513774030",
+    "project_id": "skill-swap-efe06",
+    "storage_bucket": "skill-swap-efe06.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:124513774030:android:e504f04bdbd856a15ee39f",
+        "android_client_info": {
+          "package_name": "com.example.skillswap00"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDsIISZhKLaBXlVkn8UndiYCFcq3_fjSu4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

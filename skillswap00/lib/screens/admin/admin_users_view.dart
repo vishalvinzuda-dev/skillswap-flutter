@@ -29,6 +29,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
   bool _emailAlerts = false;
 
   bool _isLoading = true;
+  String? _errorMessage;
   int _totalUsersCount = 0;
   int _activeTodayCount = 0;
   List<Map<String, dynamic>> _users = [];
@@ -78,10 +79,16 @@ class _AdminUsersViewState extends State<AdminUsersView> {
         _maintenanceMode = dash.settings.maintenanceMode;
         _pushNotifications = dash.settings.pushNotifications;
         _emailAlerts = dash.settings.emailAlerts;
+        _errorMessage = null;
         _isLoading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -548,6 +555,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
   }
 
   void _showProfileInfoModal() {
+    if (_selectedUser == null && _users.isEmpty) return;
     final user = _selectedUser ?? _users.first;
     showModalBottomSheet(
       context: context,
@@ -751,15 +759,20 @@ class _AdminUsersViewState extends State<AdminUsersView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'User Details',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
-                      letterSpacing: -0.6,
+                  const Expanded(
+                    child: Text(
+                      'User Details',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: -0.6,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 10),
                   ElevatedButton.icon(
                     onPressed: () => _showUserFormSheet(),
                     icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
@@ -768,6 +781,8 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                       backgroundColor: const Color(0xFF7555F6),
                       foregroundColor: Colors.white,
                       elevation: 0,
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
@@ -1004,20 +1019,25 @@ class _AdminUsersViewState extends State<AdminUsersView> {
 
             const SizedBox(height: 22),
 
-            // Section Header: "Recent Users" + "Showing 120"
+            // Section Header: "Recent Users"
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Recent Users',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                  const Expanded(
+                    child: Text(
+                      'Recent Users',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
@@ -1044,6 +1064,19 @@ class _AdminUsersViewState extends State<AdminUsersView> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Center(
+                  child: Column(
+                    children: [
+                      Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFEF4444))),
+                      const SizedBox(height: 10),
+                      ElevatedButton(onPressed: _loadData, child: const Text('Retry')),
+                    ],
+                  ),
+                ),
               )
             else
               ListView.separated(
@@ -1137,12 +1170,16 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                                     color: Color(0xFF94A3B8),
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    user['joined'] as String,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xFF94A3B8),
+                                  Expanded(
+                                    child: Text(
+                                      user['joined'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: Color(0xFF94A3B8),
+                                      ),
                                     ),
                                   ),
                                 ],

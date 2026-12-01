@@ -1,0 +1,119 @@
+type User @table {
+  id: Int! @col(name: "id")
+  uid: String!
+  name: String!
+  email: String!
+  password: String!
+  role: String! @default(value: "Learner")
+  title: String! @default(value: "SkillSwap Member")
+  bio: String! @default(value: "")
+  location: String! @default(value: "")
+  avatarColor: String! @col(name: "avatar_color") @default(value: "#7555F6")
+  status: String! @default(value: "Active")
+  isVerified: Boolean! @col(name: "is_verified") @default(value: false)
+  isOnline: Boolean! @col(name: "is_online") @default(value: true)
+  rating: Float! @default(value: 5.0)
+  swapsCount: Int! @col(name: "swaps_count") @default(value: 0)
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type Category @table {
+  id: Int! @col(name: "id")
+  name: String!
+  description: String! @default(value: "")
+  iconKey: String! @col(name: "icon_key") @default(value: "category")
+  colorHex: String! @col(name: "color_hex") @default(value: "#7555F6")
+  isActive: Boolean! @col(name: "is_active") @default(value: true)
+}
+
+type Skill @table {
+  id: Int! @col(name: "id")
+  uid: String!
+  category: Category!
+  title: String!
+  description: String! @default(value: "")
+  level: String! @default(value: "Intermediate")
+  sessionsFormat: String! @col(name: "sessions_format") @default(value: "3 Sessions • 1 hr each")
+  iconKey: String! @col(name: "icon_key") @default(value: "star")
+  tagLabel: String! @col(name: "tag_label") @default(value: "GENERAL")
+  requestedBy: User
+  approvalStatus: String! @col(name: "approval_status") @default(value: "Pending")
+  isFeatured: Boolean! @col(name: "is_featured") @default(value: false)
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type UserSkill @table {
+  id: Int! @col(name: "id")
+  user: User!
+  skillName: String! @col(name: "skill_name")
+  relationType: String! @col(name: "relation_type")
+}
+
+type SwapRequest @table {
+  id: Int! @col(name: "id")
+  sender: User!
+  recipient: User!
+  offeredSkill: String! @col(name: "offered_skill")
+  wantedSkill: String! @col(name: "wanted_skill")
+  personalNote: String! @col(name: "personal_note") @default(value: "")
+  status: String! @default(value: "Pending")
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type Session @table {
+  id: Int! @col(name: "id")
+  swapRequest: SwapRequest
+  hostUser: User!
+  guestUser: User!
+  title: String!
+  sessionDate: Timestamp! @col(name: "session_date")
+  startTime: String! @col(name: "start_time")
+  timeRange: String! @col(name: "time_range")
+  durationMinutes: Int! @col(name: "duration_minutes") @default(value: 90)
+  platform: String! @default(value: "Zoom")
+  status: String! @default(value: "Scheduled")
+  notes: String! @default(value: "")
+  highlightColorHex: String! @col(name: "highlight_color_hex") @default(value: "#7555F6")
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type SessionMessage @table {
+  id: Int! @col(name: "id")
+  session: Session!
+  senderUser: User!
+  message: String!
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type ActivityLog @table {
+  id: Int! @col(name: "id")
+  actorUser: User
+  activityType: String! @col(name: "activity_type")
+  title: String!
+  subtitle: String! @default(value: "")
+  details: String! @default(value: "")
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type PlatformSetting @table {
+  id: Int! @col(name: "id")
+  maintenanceMode: Boolean! @col(name: "maintenance_mode") @default(value: false)
+  pushNotifications: Boolean! @col(name: "push_notifications") @default(value: true)
+  emailAlerts: Boolean! @col(name: "email_alerts") @default(value: false)
+  adminEmail: String! @col(name: "admin_email") @default(value: "john@skillswap.com")
+}
+
+type Announcement @table {
+  id: Int! @col(name: "id")
+  adminUser: User!
+  title: String!
+  message: String!
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}
+
+type RecentSearch @table {
+  id: Int! @col(name: "id")
+  user: User!
+  queryText: String! @col(name: "query_text")
+  createdAt: Timestamp! @col(name: "created_at") @default(expr: "request.time")
+}

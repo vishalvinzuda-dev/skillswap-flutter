@@ -564,11 +564,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'skills': _skillsToLearn,
         'skills_offer': _skillsToOffer,
       });
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
         );
       }
     }

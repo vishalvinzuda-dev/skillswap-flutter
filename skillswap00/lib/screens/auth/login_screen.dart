@@ -47,11 +47,9 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => target),
       );
-    } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        _showError('Could not connect to XAMPP server at ${ApiClient.resolveDefaultBaseUrl()}.');
+        _showError(e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -176,7 +174,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _isLoading
                               ? null
                               : () async {
-                                  if (_emailController.text.trim() != 'john@skillswap.com') {
+                                  if (_emailController.text.trim() != 'john@skillswap.com' ||
+                                      _passwordController.text == '123456' ||
+                                      _passwordController.text.isEmpty) {
                                     _fillDemo('john@skillswap.com', 'admin123');
                                   }
                                   await _handleLogin(asAdmin: true);
@@ -206,8 +206,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text(
                             "Don't have an account? ",

@@ -47,8 +47,8 @@ class _CreateNewPasswordScreenState extends State<CreateNewPasswordScreen> {
         context,
         MaterialPageRoute(builder: (_) => const EmailVerifiedScreen()),
       );
-    } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
+    } catch (e) {
+      if (mounted) _showError(e.toString());
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

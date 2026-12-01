@@ -158,10 +158,11 @@ class AdminQuickActionsSheet extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Center(
             child: Container(
               width: 44,
@@ -188,67 +189,76 @@ class AdminQuickActionsSheet extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 20),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.55,
+          Row(
             children: [
-              _ActionCard(
-                icon: Icons.person_add_alt_1_rounded,
-                title: 'Manage Users',
-                subtitle: 'Create, edit, delete',
-                color: const Color(0xFF7555F6),
-                bgColor: const Color(0xFFF3E8FF),
-                onTap: () {
-                  Navigator.pop(context);
-                  onNavigateToUsers();
-                },
+              Expanded(
+                child: _ActionCard(
+                  icon: Icons.person_add_alt_1_rounded,
+                  title: 'Manage Users',
+                  subtitle: 'Create, edit, delete',
+                  color: const Color(0xFF7555F6),
+                  bgColor: const Color(0xFFF3E8FF),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onNavigateToUsers();
+                  },
+                ),
               ),
-              _ActionCard(
-                icon: Icons.category_rounded,
-                title: 'Categories',
-                subtitle: 'Full category CRUD',
-                color: const Color(0xFF3B82F6),
-                bgColor: const Color(0xFFE0F2FE),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const AdminCategoryManagementScreen(),
-                    ),
-                  );
-                },
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ActionCard(
+                  icon: Icons.category_rounded,
+                  title: 'Categories',
+                  subtitle: 'Full category CRUD',
+                  color: const Color(0xFF3B82F6),
+                  bgColor: const Color(0xFFE0F2FE),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminCategoryManagementScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
-              _ActionCard(
-                icon: Icons.verified_user_rounded,
-                title: 'Skill Approvals',
-                subtitle: 'Review & CRUD skills',
-                color: const Color(0xFF10B981),
-                bgColor: const Color(0xFFDCFCE7),
-                onTap: () {
-                  Navigator.pop(context);
-                  onNavigateToSkills();
-                },
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _ActionCard(
+                  icon: Icons.verified_user_rounded,
+                  title: 'Skill Approvals',
+                  subtitle: 'Review & CRUD skills',
+                  color: const Color(0xFF10B981),
+                  bgColor: const Color(0xFFDCFCE7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onNavigateToSkills();
+                  },
+                ),
               ),
-              _ActionCard(
-                icon: Icons.swap_horiz_rounded,
-                title: 'Swaps & Sessions',
-                subtitle: 'Full CRUD & status',
-                color: const Color(0xFF0EA5E9),
-                bgColor: const Color(0xFFE0F2FE),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const AdminSwapsManagementScreen(),
-                    ),
-                  );
-                },
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ActionCard(
+                  icon: Icons.swap_horiz_rounded,
+                  title: 'Swaps & Sessions',
+                  subtitle: 'Full CRUD & status',
+                  color: const Color(0xFF0EA5E9),
+                  bgColor: const Color(0xFFE0F2FE),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminSwapsManagementScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
           ),
@@ -268,6 +278,7 @@ class AdminQuickActionsSheet extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

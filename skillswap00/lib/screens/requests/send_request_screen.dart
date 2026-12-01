@@ -177,10 +177,10 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
           builder: (_) => const MyRequestsScreen(initialTabIndex: 1),
         ),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
         );
       }
     } finally {

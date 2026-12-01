@@ -71,6 +71,7 @@ class AdminSkillsView extends StatefulWidget {
 class _AdminSkillsViewState extends State<AdminSkillsView> {
   String _selectedTab = 'Pending';
   bool _isLoading = true;
+  String? _errorMessage;
   List<SkillRequestData> _requests = [];
   List<CategoryModel> _categories = [];
 
@@ -103,10 +104,16 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
       setState(() {
         _requests = skills.map(SkillRequestData.fromSkill).toList();
         _categories = cats;
+        _errorMessage = null;
         _isLoading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -703,15 +710,20 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Skill Requests',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                    letterSpacing: -0.6,
+                const Expanded(
+                  child: Text(
+                    'Skill Requests',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.6,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 10),
                 ElevatedButton.icon(
                   onPressed: () => _showSkillFormSheet(),
                   icon: const Icon(Icons.add_rounded, size: 18),
@@ -720,6 +732,8 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
                     backgroundColor: const Color(0xFF7555F6),
                     foregroundColor: Colors.white,
                     elevation: 0,
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
@@ -741,7 +755,21 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : filteredRequests.isEmpty
+                : _errorMessage != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFEF4444))),
+                              const SizedBox(height: 12),
+                              ElevatedButton(onPressed: _loadSkills, child: const Text('Retry')),
+                            ],
+                          ),
+                        ),
+                      )
+                    : filteredRequests.isEmpty
                     ? _buildEmptyState()
                     : RefreshIndicator(
                         onRefresh: _loadSkills,
@@ -764,11 +792,10 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildTabItem('Pending'),
-          _buildTabItem('Approved'),
-          _buildTabItem('Rejected'),
+          Expanded(child: _buildTabItem('Pending')),
+          Expanded(child: _buildTabItem('Approved')),
+          Expanded(child: _buildTabItem('Rejected')),
         ],
       ),
     );
@@ -929,27 +956,31 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
                 ),
               ),
               const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Requested by ${item.requesterName}',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Requested by ${item.requesterName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    item.timeAgo,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF94A3B8),
+                    const SizedBox(height: 1),
+                    Text(
+                      item.timeAgo,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF94A3B8),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

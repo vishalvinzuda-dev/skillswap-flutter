@@ -313,10 +313,10 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
                             ),
                           );
                         }
-                      } on ApiException catch (e) {
+                      } catch (e) {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+                            SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
                           );
                         }
                       }

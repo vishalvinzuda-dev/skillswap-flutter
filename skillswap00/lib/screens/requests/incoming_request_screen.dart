@@ -86,10 +86,10 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
           ),
         ),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
