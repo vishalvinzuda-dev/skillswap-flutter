@@ -19,7 +19,18 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
   @override
   void initState() {
     super.initState();
+    AppState.instance.addListener(_onStateChanged);
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadSettings();
   }
 
   Future<void> _loadSettings() async {
@@ -115,6 +126,7 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
                     final newEmail = emailController.text.trim();
                     if (newEmail.isNotEmpty && newEmail.contains('@')) {
                       await AppState.instance.admin.updateSettings({'admin_email': newEmail});
+                      AppState.instance.notifyDataChanged();
                       if (mounted) setState(() => _adminEmail = newEmail);
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);

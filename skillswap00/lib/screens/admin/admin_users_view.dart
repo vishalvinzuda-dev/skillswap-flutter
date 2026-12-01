@@ -72,6 +72,8 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                   'role': u.role,
                   'title': u.title,
                   'location': u.location,
+                  'avatarColor': u.avatarColor,
+                  'isOnline': u.isOnline,
                 })
             .toList();
         _totalUsersCount = dash.stats.totalUsers;
@@ -605,12 +607,22 @@ class _AdminUsersViewState extends State<AdminUsersView> {
               Container(
                 width: 68,
                 height: 68,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF3B82F6),
+                  color: ((user['avatarColor'] as Color?) ?? const Color(0xFF3B82F6))
+                      .withValues(alpha: 0.16),
                 ),
-                child: const Center(
-                  child: Icon(Icons.person_rounded, color: Colors.white, size: 38),
+                child: Center(
+                  child: Text(
+                    (user['name'] as String).isNotEmpty
+                        ? (user['name'] as String)[0].toUpperCase()
+                        : 'U',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: (user['avatarColor'] as Color?) ?? const Color(0xFF3B82F6),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1126,21 +1138,45 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                     ),
                     child: Row(
                       children: [
-                        // Blue circular avatar
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(0xFF3B82F6),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.person_rounded,
-                              color: Colors.white,
-                              size: 26,
+                        // User avatar from Firebase profile
+                        Stack(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: ((user['avatarColor'] as Color?) ?? const Color(0xFF3B82F6))
+                                    .withValues(alpha: 0.16),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  (user['name'] as String).isNotEmpty
+                                      ? (user['name'] as String)[0].toUpperCase()
+                                      : 'U',
+                                  style: TextStyle(
+                                    color: (user['avatarColor'] as Color?) ?? const Color(0xFF3B82F6),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 17,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            if (user['isOnline'] == true)
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -1359,6 +1395,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         onChanged: (val) async {
                           setState(() => _maintenanceMode = val);
                           await AppState.instance.admin.updateSettings({'maintenance_mode': val});
+                          AppState.instance.notifyDataChanged();
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).hideCurrentSnackBar();
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1429,6 +1466,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         onChanged: (val) async {
                           setState(() => _pushNotifications = val);
                           await AppState.instance.admin.updateSettings({'push_notifications': val});
+                          AppState.instance.notifyDataChanged();
                         },
                       ),
                     ),
@@ -1444,6 +1482,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         onChanged: (val) async {
                           setState(() => _emailAlerts = val);
                           await AppState.instance.admin.updateSettings({'email_alerts': val});
+                          AppState.instance.notifyDataChanged();
                         },
                       ),
                     ),
@@ -1461,7 +1500,15 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                 color: const Color(0xFF141927),
                 borderRadius: BorderRadius.circular(24),
                 child: InkWell(
-                  onTap: () {
+                  onTap: () async {
+                    final targetId = _selectedUser?['id'] as int?;
+                    if (targetId != null && targetId > 0) {
+                      try {
+                        await AppState.instance.auth.logout(targetId);
+                        AppState.instance.notifyDataChanged();
+                      } catch (_) {}
+                    }
+                    if (!mounted) return;
                     // Redirect directly to User Details frame according to Figma prototype!
                     setState(() {
                       _showingSettings = false;

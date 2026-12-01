@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/data.dart';
 import 'admin_activity_log_screen.dart';
+import 'admin_category_management_screen.dart';
 import 'admin_swaps_management_screen.dart';
 import 'admin_widgets.dart';
 
@@ -66,6 +67,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   Widget build(BuildContext context) {
     final stats = _data?.stats;
     final activities = _data?.recentActivities ?? const <ActivityLogModel>[];
+    final announcements = _data?.announcements ?? const <AnnouncementModel>[];
+    final isMaintenance = _data?.settings.maintenanceMode ?? false;
 
     return SafeArea(
       child: RefreshIndicator(
@@ -96,7 +99,10 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                 )
               else if (_errorMessage != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 32,
+                  ),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
@@ -107,12 +113,19 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     ),
                     child: Column(
                       children: [
-                        const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 32),
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xFFEF4444),
+                          size: 32,
+                        ),
                         const SizedBox(height: 10),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFF991B1B), fontSize: 13),
+                          style: const TextStyle(
+                            color: Color(0xFF991B1B),
+                            fontSize: 13,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         ElevatedButton(
@@ -130,6 +143,42 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                   ),
                 )
               else ...[
+                if (isMaintenance)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.handyman_rounded,
+                            color: Color(0xFFEF4444),
+                            size: 20,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Maintenance Mode is ON (stored in Firebase). Non-admin logins are paused.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF991B1B),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Column(
@@ -160,7 +209,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const AdminSwapsManagementScreen(),
+                                    builder: (_) =>
+                                        const AdminSwapsManagementScreen(),
                                   ),
                                 );
                               },
@@ -198,6 +248,148 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _MiniDynamicStatChip(
+                          label: 'Pending Skills',
+                          value: '${stats?.pendingSkills ?? 0}',
+                          color: const Color(0xFFF59E0B),
+                          onTap: widget.onNavigateToSkills,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MiniDynamicStatChip(
+                          label: 'Categories',
+                          value: '${stats?.totalCategories ?? 0}',
+                          color: const Color(0xFF7555F6),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const AdminCategoryManagementScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MiniDynamicStatChip(
+                          label: 'Sessions',
+                          value: '${stats?.totalSessions ?? 0}',
+                          color: const Color(0xFF10B981),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const AdminSwapsManagementScreen(
+                                      initialTabIndex: 1,
+                                    ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (announcements.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: const Color(0xFFF1F5F9),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.campaign_rounded,
+                                color: Color(0xFFF59E0B),
+                                size: 20,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Announcements (Firebase)',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          ...announcements
+                              .take(2)
+                              .map(
+                                (ann) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              ann.title,
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            if (ann.message.isNotEmpty)
+                                              Text(
+                                                ann.message,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: Color(0xFF64748B),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        DataVisualMapper.formatRelativeTime(
+                                          ann.createdAt,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF94A3B8),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -212,7 +404,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF64748B).withValues(alpha: 0.04),
+                          color: const Color(
+                            0xFF64748B,
+                          ).withValues(alpha: 0.04),
                           blurRadius: 18,
                           offset: const Offset(0, 6),
                         ),
@@ -244,12 +438,16 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const AdminActivityLogScreen(),
+                                    builder: (_) =>
+                                        const AdminActivityLogScreen(),
                                   ),
                                 );
                               },
                               child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
                                 child: Text(
                                   'View All',
                                   style: TextStyle(
@@ -272,7 +470,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                             ),
                           )
                         else
-                          ...activities.take(4).map(
+                          ...activities
+                              .take(4)
+                              .map(
                                 (act) => ActivityTile(
                                   icon: act.icon,
                                   iconBackgroundColor: act.bgColor,
@@ -288,7 +488,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (_) => const AdminActivityLogScreen(),
+                                          builder: (_) =>
+                                              const AdminActivityLogScreen(),
                                         ),
                                       );
                                     }
@@ -302,6 +503,59 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniDynamicStatChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _MiniDynamicStatChip({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -22,7 +22,18 @@ class _AdminSwapsManagementScreenState extends State<AdminSwapsManagementScreen>
   void initState() {
     super.initState();
     _tabIndex = widget.initialTabIndex;
+    AppState.instance.addListener(_onStateChanged);
     _loadAll();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadAll();
   }
 
   Future<void> _loadAll() async {

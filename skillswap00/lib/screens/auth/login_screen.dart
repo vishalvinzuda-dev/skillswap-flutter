@@ -35,6 +35,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isLoading = true);
     try {
+      if (!asAdmin) {
+        try {
+          final settings = await AppState.instance.admin.getSettings();
+          if (settings.maintenanceMode) {
+            final users = await AppState.instance.users.getUsers(query: email);
+            final isAdminUser = users.any(
+              (u) => u.email.trim().toLowerCase() == email.toLowerCase() && u.isAdmin,
+            );
+            if (!isAdminUser) {
+              throw Exception(
+                'Platform is currently under maintenance. Please try again later.',
+              );
+            }
+          }
+        } catch (e) {
+          if (e.toString().contains('under maintenance')) rethrow;
+        }
+      }
       final user = await AppState.instance.login(
         email: email,
         password: password,

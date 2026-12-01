@@ -16,7 +16,18 @@ class _AdminActivityLogScreenState extends State<AdminActivityLogScreen> {
   @override
   void initState() {
     super.initState();
+    AppState.instance.addListener(_onStateChanged);
     _loadLogs();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadLogs();
   }
 
   Future<void> _loadLogs() async {
