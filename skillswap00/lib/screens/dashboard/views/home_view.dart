@@ -1,379 +1,479 @@
 import 'package:flutter/material.dart';
 import '../../../common/widgets/illustrated_avatar.dart';
-import '../../skills/top_categories_screen.dart';
-import '../../skills/design_skills_screen.dart';
-import '../../mentors/ui_designers_screen.dart';
+import '../../../data/data.dart';
 import '../../mentors/expert_profile_screen.dart';
 import '../../mentors/find_mentor_screen.dart';
-import '../../sessions/session_details_screen.dart';
-import '../../sessions/schedule_screen.dart';
+import '../../mentors/ui_designers_screen.dart';
 import '../../sessions/meeting_screen.dart';
+import '../../sessions/schedule_screen.dart';
+import '../../sessions/session_details_screen.dart';
+import '../../skills/design_skills_screen.dart';
+import '../../skills/top_categories_screen.dart';
 
-class HomeView extends StatelessWidget {
+class HomeView extends StatefulWidget {
   const HomeView({super.key});
 
   @override
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> {
+  bool _isLoading = true;
+  List<CategoryModel> _categories = [];
+  List<SkillModel> _featuredSkills = [];
+  List<AppUser> _topMentors = [];
+  List<SessionModel> _upcomingSessions = [];
+  int _selectedCategoryIdx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AppState.instance.addListener(_onAppStateChanged);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onAppStateChanged);
+    super.dispose();
+  }
+
+  void _onAppStateChanged() {
+    if (mounted) _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final state = AppState.instance;
+    final uid = state.currentUserId;
+    try {
+      final results = await Future.wait([
+        state.categories.getCategories(activeOnly: true),
+        state.skills.getSkills(
+          userId: uid > 0 ? uid : null,
+          approvalStatus: 'Approved',
+          featuredOnly: true,
+        ),
+        state.users.getUsers(
+          mentorsOnly: true,
+          excludeUserId: uid > 0 ? uid : null,
+        ),
+        if (uid > 0)
+          state.sessions.getSessions(userId: uid)
+        else
+          Future.value(<SessionModel>[]),
+      ]);
+
+      if (!mounted) return;
+      final cats = results[0] as List<CategoryModel>;
+      final featured = results[1] as List<SkillModel>;
+      final mentors = results[2] as List<AppUser>;
+      final sessions = (results[3] as List<SessionModel>)
+          .where((s) => s.status != 'Cancelled' && s.status != 'Completed')
+          .toList();
+
+      setState(() {
+        _categories = cats.take(4).toList();
+        _featuredSkills = featured;
+        _topMentors = mentors.take(4).toList();
+        _upcomingSessions = sessions.take(3).toList();
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _greetingText() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning,';
+    if (hour < 17) return 'Good afternoon,';
+    return 'Good evening,';
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final user = AppState.instance.currentUser;
+    final firstName = (user?.name ?? 'Explorer').split(' ').first;
+    final featured = _featuredSkills.isNotEmpty ? _featuredSkills.first : null;
+    final featuredMentor = _topMentors.isNotEmpty ? _topMentors.first : null;
+
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 120), // space for bottom nav
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Header: "Good morning, \n Hello Pheonix!"
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text(
-                    'Good morning,',
-                    style: TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
+      child: RefreshIndicator(
+        onRefresh: _loadData,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _greetingText(),
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Hello Pheonix!',
-                    style: TextStyle(
-                      color: Color(0xFF141A28),
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hello $firstName!',
+                      style: const TextStyle(
+                        color: Color(0xFF141A28),
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Categories Section
-            _buildSectionHeader(
-              title: 'Categories',
-              action: 'See All',
-              onActionTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const TopCategoriesScreen(),
-                  ),
-                );
-              },
-            ),
-
-            // 4 Category Buttons Row
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildCategoryButton(
-                    context: context,
-                    icon: Icons.edit_rounded,
-                    label: 'Design',
-                    isSelected: true,
-                  ),
-                  _buildCategoryButton(
-                    context: context,
-                    icon: Icons.code_rounded,
-                    label: 'Coding',
-                    isSelected: false,
-                  ),
-                  _buildCategoryButton(
-                    context: context,
-                    icon: Icons.music_note_rounded,
-                    label: 'Music',
-                    isSelected: false,
-                  ),
-                  _buildCategoryButton(
-                    context: context,
-                    icon: Icons.restaurant_rounded,
-                    label: 'Cooking',
-                    isSelected: false,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // Featured Skills Section
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'Featured Skills',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF141A28),
+                  ],
                 ),
               ),
-            ),
 
-            const SizedBox(height: 14),
-
-            // Featured Skills Card with Vector Computer Monitor Artwork
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const UIDesignersScreen(),
-                    ),
-                  );
-                },
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: const Color(0xFFE2E8F0),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else ...[
+                // Categories Section
+                _buildSectionHeader(
+                  title: 'Categories',
+                  action: 'See All',
+                  onActionTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TopCategoriesScreen(),
                       ),
-                    ],
+                    );
+                  },
+                ),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(_categories.length, (index) {
+                      final cat = _categories[index];
+                      return _buildCategoryButton(
+                        context: context,
+                        icon: cat.icon,
+                        label: cat.name,
+                        isSelected: _selectedCategoryIdx == index,
+                        onTap: () {
+                          setState(() => _selectedCategoryIdx = index);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DesignSkillsScreen(
+                                categoryId: cat.id,
+                                categoryTitle: '${cat.name} Skills',
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Vector Monitor & Pen Tool Graphic
-                      const Center(
-                        child: _FeaturedDesignIllustration(),
-                      ),
+                ),
 
-                      const SizedBox(height: 16),
+                const SizedBox(height: 28),
 
-                      // Card Title
-                      const Text(
-                        'UI/UX Design Masterclass',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF141A28),
+                // Featured Skills Section
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    'Featured Skills',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF141A28),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => UIDesignersScreen(
+                            skillCategory: featured?.title ?? 'UI Designers',
+                          ),
                         ),
+                      );
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: const Color(0xFFE2E8F0),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.02),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
-
-                      const SizedBox(height: 10),
-
-                      // Instructor / User Row
-                      Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ExpertProfileScreen(
-                                    name: 'Sarah Jenkins',
-                                    role: 'Senior UI Designer',
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 24,
-                                  height: 24,
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Color(0xFF3B82F6),
-                                  ),
-                                  child: const Icon(
-                                    Icons.person_rounded,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'Sarah Jenkins',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
+                          const Center(
+                            child: _FeaturedDesignIllustration(),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            featured?.title ?? 'UI/UX Design Masterclass',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF141A28),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          // Plus Person Badge
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEEF2FF),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              size: 14,
-                              color: Color(0xFF7555F6),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ExpertProfileScreen(
+                                        user: featuredMentor,
+                                        userId: featuredMentor?.id,
+                                        name: featured?.requesterName ??
+                                            featuredMentor?.name ??
+                                            'Sarah Jenkins',
+                                        role: featuredMentor?.title ?? 'Senior UI Designer',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: featuredMentor?.avatarColor ??
+                                            const Color(0xFF3B82F6),
+                                      ),
+                                      child: const Icon(
+                                        Icons.person_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      featured?.requesterName ??
+                                          featuredMentor?.name ??
+                                          'Sarah Jenkins',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFF64748B),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEEF2FF),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  size: 14,
+                                  color: Color(0xFF7555F6),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 28),
+
+                // Top Mentors Section
+                _buildSectionHeader(
+                  title: 'Top Mentors',
+                  action: 'View All',
+                  onActionTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FindMentorScreen(),
+                      ),
+                    );
+                  },
+                ),
+
+                if (_topMentors.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      'No mentors available yet.',
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: _topMentors.take(3).map((mentor) {
+                        return _buildMentorItem(
+                          context: context,
+                          mentor: mentor,
+                        );
+                      }).toList(),
+                    ),
+                  ),
+
+                const SizedBox(height: 28),
+
+                // Upcoming Sessions Section
+                _buildSectionHeader(
+                  title: 'Upcoming Sessions',
+                  action: 'My Schedule',
+                  onActionTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ScheduleScreen(showBackButton: true),
+                      ),
+                    );
+                  },
+                ),
+
+                const SizedBox(height: 6),
+
+                if (_upcomingSessions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.event_available_rounded, color: Color(0xFF7555F6)),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'No upcoming sessions scheduled yet. Find a mentor to book a swap!',
+                              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // Top Mentors Section
-            _buildSectionHeader(
-              title: 'Top Mentors',
-              action: 'View All',
-              onActionTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const FindMentorScreen(),
-                  ),
-                );
-              },
-            ),
-
-            // Mentors Row with Illustrated Circular Avatars
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildMentorItem(
-                    context: context,
-                    name: 'Jessica',
-                    role: 'Creative Director',
-                  ),
-                  _buildMentorItem(
-                    context: context,
-                    name: 'David L.',
-                    role: 'Senior UI/UX Designer',
-                  ),
-                  _buildMentorItem(
-                    context: context,
-                    name: 'Sophie K.',
-                    role: 'Lead Visual Designer',
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // Upcoming Sessions Section
-            _buildSectionHeader(
-              title: 'Upcoming Sessions',
-              action: 'My Schedule',
-              onActionTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ScheduleScreen(showBackButton: true),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 6),
-
-            // Session Card 1: Branding Workshop (Join)
-            _buildUpcomingSessionCard(
-              context: context,
-              month: 'SEP',
-              day: '14',
-              title: 'Branding\nWorkshop',
-              time: '10:00 AM - 11:30 AM',
-              hasJoinButton: true,
-              onCardTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const SessionDetailsScreen(
-                      title: 'Branding Workshop',
-                      status: 'Confirmed',
-                      dateMonth: 'SEP',
-                      dateDay: '14',
-                      dateYearText: 'Saturday, 2024',
-                      timeRange: '10:00 AM - 11:30 AM',
-                      durationText: '(90 min)',
-                      participantName: 'Sarah Jenkins',
-                      participantRole: 'Senior Brand & Visual Designer',
                     ),
-                  ),
-                );
-              },
-              onActionTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const MeetingScreen(
-                      title: 'Branding Workshop',
-                      participantName: 'Sarah Jenkins',
-                      participantRole: 'Senior Brand & Visual Designer',
-                      durationText: '(90 min)',
-                      timeRange: '10:00 AM - 11:30 AM',
-                    ),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 12),
-
-            // Session Card 2: Advanced Python API (Details)
-            _buildUpcomingSessionCard(
-              context: context,
-              month: 'SEP',
-              day: '15',
-              title: 'Advanced\nPython\nAPI',
-              time: '02:00 PM - 03:30 PM',
-              hasJoinButton: false,
-              onCardTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const SessionDetailsScreen(
-                      title: 'Advanced Python API Workshop',
-                      dateMonth: 'SEP',
-                      dateDay: '15',
-                      timeRange: '02:00 PM - 03:30 PM',
-                      durationText: '(90 min)',
-                      participantName: 'David Kim',
-                      participantRole: 'Senior Python Engineer',
-                    ),
-                  ),
-                );
-              },
-              onActionTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const SessionDetailsScreen(
-                      title: 'Advanced Python API Workshop',
-                      dateMonth: 'SEP',
-                      dateDay: '15',
-                      timeRange: '02:00 PM - 03:30 PM',
-                      durationText: '(90 min)',
-                      participantName: 'David Kim',
-                      participantRole: 'Senior Python Engineer',
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
+                  )
+                else
+                  ...List.generate(_upcomingSessions.length, (i) {
+                    final s = _upcomingSessions[i];
+                    final uid = AppState.instance.currentUserId;
+                    final partnerName = s.participantNameFor(uid);
+                    final partnerRole = s.participantRoleFor(uid);
+                    final hasJoin = i == 0;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildUpcomingSessionCard(
+                        context: context,
+                        month: s.dateMonthShort,
+                        day: s.dateDayText,
+                        title: s.title,
+                        time: s.timeRange,
+                        hasJoinButton: hasJoin,
+                        onCardTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SessionDetailsScreen(
+                                session: s,
+                                sessionId: s.id,
+                                title: s.title,
+                                status: s.status,
+                                dateMonth: s.dateMonthShort,
+                                dateDay: s.dateDayText,
+                                dateYearText: s.dateYearText,
+                                timeRange: s.timeRange,
+                                durationText: s.durationText,
+                                participantName: partnerName,
+                                participantRole: partnerRole,
+                              ),
+                            ),
+                          );
+                        },
+                        onActionTap: () {
+                          if (hasJoin) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MeetingScreen(
+                                  sessionId: s.id,
+                                  title: s.title,
+                                  participantName: partnerName,
+                                  participantRole: partnerRole,
+                                  durationText: s.durationText,
+                                  timeRange: s.timeRange,
+                                ),
+                              ),
+                            );
+                          } else {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SessionDetailsScreen(
+                                  session: s,
+                                  sessionId: s.id,
+                                  title: s.title,
+                                  status: s.status,
+                                  dateMonth: s.dateMonthShort,
+                                  dateDay: s.dateDayText,
+                                  dateYearText: s.dateYearText,
+                                  timeRange: s.timeRange,
+                                  durationText: s.durationText,
+                                  participantName: partnerName,
+                                  participantRole: partnerRole,
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    );
+                  }),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -418,32 +518,20 @@ class HomeView extends StatelessWidget {
     required IconData icon,
     required String label,
     required bool isSelected,
+    required VoidCallback onTap,
   }) {
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => DesignSkillsScreen(
-              categoryTitle: '$label Skills',
-            ),
-          ),
-        );
-      },
+      onTap: onTap,
       child: Column(
         children: [
           Container(
             width: 66,
             height: 66,
             decoration: BoxDecoration(
-              color: isSelected
-                  ? const Color(0xFFEEF2FF)
-                  : Colors.white,
+              color: isSelected ? const Color(0xFFEEF2FF) : Colors.white,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
-                color: isSelected
-                    ? Colors.transparent
-                    : const Color(0xFFE2E8F0),
+                color: isSelected ? Colors.transparent : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
             ),
@@ -469,8 +557,7 @@ class HomeView extends StatelessWidget {
 
   Widget _buildMentorItem({
     required BuildContext context,
-    required String name,
-    required String role,
+    required AppUser mentor,
   }) {
     return GestureDetector(
       onTap: () {
@@ -478,9 +565,15 @@ class HomeView extends StatelessWidget {
           context,
           MaterialPageRoute(
             builder: (_) => ExpertProfileScreen(
-              name: name,
-              role: role,
-              location: 'San Francisco, CA',
+              user: mentor,
+              userId: mentor.id,
+              name: mentor.name,
+              role: mentor.title,
+              location: mentor.location,
+              swapsCount: mentor.swapsCount,
+              skillsCount: mentor.skillsCount,
+              skillsOffer: mentor.skillsOffer,
+              wantToLearn: mentor.skillsLearn,
             ),
           ),
         );
@@ -498,15 +591,15 @@ class HomeView extends StatelessWidget {
                 width: 2.5,
               ),
             ),
-            child: const ClipOval(
+            child: ClipOval(
               child: CustomPaint(
-                painter: IllustratedAvatarPainter(),
+                painter: IllustratedAvatarPainter(accentColor: mentor.avatarColor),
               ),
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            name,
+            mentor.name.split(' ').first,
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -534,147 +627,138 @@ class HomeView extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onCardTap ?? onActionTap,
         child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: const Color(0xFFE2E8F0),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: const Color(0xFFE2E8F0),
+              width: 1.2,
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // Left Date Badge
-            Container(
-              width: 50,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: const Color(0xFFF1F5F9),
-                  width: 1.5,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFFF1F5F9),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      month,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF7555F6),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      day,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF141A28),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    month,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF7555F6),
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    day,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF141A28),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // Middle: Title & Time
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF141A28),
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.access_time_rounded,
-                        size: 13,
-                        color: Color(0xFF94A3B8),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF141A28),
+                        height: 1.25,
                       ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          time,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF94A3B8),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.access_time_rounded,
+                          size: 13,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            time,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF94A3B8),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-
-            const SizedBox(width: 8),
-
-            // Right Action Button (Join or Details)
-            GestureDetector(
-              onTap: onActionTap,
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: hasJoinButton ? 16 : 13,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: hasJoinButton
-                      ? const Color(0xFF141927)
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: hasJoinButton
-                      ? null
-                      : Border.all(
-                          color: const Color(0xFFE2E8F0),
-                          width: 1.2,
-                        ),
-                ),
-                child: Text(
-                  hasJoinButton ? 'Join' : 'Details',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: hasJoinButton
-                        ? Colors.white
-                        : const Color(0xFF141A28),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: onActionTap,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: hasJoinButton ? 16 : 13,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: hasJoinButton ? const Color(0xFF141927) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: hasJoinButton
+                        ? null
+                        : Border.all(
+                            color: const Color(0xFFE2E8F0),
+                            width: 1.2,
+                          ),
+                  ),
+                  child: Text(
+                    hasJoinButton ? 'Join' : 'Details',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: hasJoinButton ? Colors.white : const Color(0xFF141A28),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
-// Vector Illustration of Computer Monitor with Bezier Pen Tool Anchor Nodes
 class _FeaturedDesignIllustration extends StatelessWidget {
   const _FeaturedDesignIllustration();
 
@@ -717,23 +801,19 @@ class _MonitorIllustrationPainter extends CustomPainter {
       ..color = Colors.white
       ..style = PaintingStyle.fill;
 
-    // 1. Top Bezier Handle Line and Nodes
     final topY = h * 0.14;
     final leftNodeX = w * 0.28;
     final centerNodeX = w * 0.50;
     final rightNodeX = w * 0.72;
 
-    // Horizontal handle line
     canvas.drawLine(Offset(leftNodeX, topY), Offset(rightNodeX, topY), blackStroke);
 
-    // Diagonal lines connecting nodes to pen tip
     final diagPath = Path()
       ..moveTo(leftNodeX, topY)
       ..lineTo(centerNodeX, h * 0.26)
       ..lineTo(rightNodeX, topY);
     canvas.drawPath(diagPath, blackStroke);
 
-    // 3 Square Anchor Nodes
     void drawAnchorNode(double x, double y) {
       final rect = Rect.fromCenter(center: Offset(x, y), width: 10, height: 10);
       canvas.drawRect(rect, whiteFill);
@@ -744,7 +824,6 @@ class _MonitorIllustrationPainter extends CustomPainter {
     drawAnchorNode(centerNodeX, topY);
     drawAnchorNode(rightNodeX, topY);
 
-    // 2. Monitor Screen
     final screenLeft = w * 0.16;
     final screenTop = h * 0.28;
     final screenWidth = w * 0.68;
@@ -755,12 +834,9 @@ class _MonitorIllustrationPainter extends CustomPainter {
       const Radius.circular(10),
     );
 
-    // Draw blue interior screen
     canvas.drawRRect(monitorRRect, blueScreenPaint);
-    // Draw monitor black outer frame
     canvas.drawRRect(monitorRRect, blackStroke);
 
-    // 3. Pen Tool on Screen
     final penPath = Path()
       ..moveTo(centerNodeX - 18, screenTop + screenHeight * 0.70)
       ..lineTo(centerNodeX - 18, screenTop + screenHeight * 0.35)
@@ -770,7 +846,6 @@ class _MonitorIllustrationPainter extends CustomPainter {
       ..close();
     canvas.drawPath(penPath, blackFill);
 
-    // White pen slit accent
     final whiteAccent = Paint()
       ..color = Colors.white
       ..strokeWidth = 2.0
@@ -782,7 +857,6 @@ class _MonitorIllustrationPainter extends CustomPainter {
     );
     canvas.drawCircle(Offset(centerNodeX, screenTop + screenHeight * 0.34), 2.5, whiteFill);
 
-    // Pen lower stem
     final handleRect = Rect.fromLTWH(
       centerNodeX - 7,
       screenTop + screenHeight * 0.68,
@@ -791,7 +865,6 @@ class _MonitorIllustrationPainter extends CustomPainter {
     );
     canvas.drawRect(handleRect, blackFill);
 
-    // 4. Monitor Stand & Base
     final standNeck = Rect.fromLTWH(
       centerNodeX - 8,
       screenTop + screenHeight,
@@ -810,7 +883,6 @@ class _MonitorIllustrationPainter extends CustomPainter {
     );
     canvas.drawRRect(standBaseRRect, blackFill);
 
-    // Chin vent line
     canvas.drawLine(
       Offset(screenLeft + 10, screenTop + screenHeight - 6),
       Offset(screenLeft + 26, screenTop + screenHeight - 6),

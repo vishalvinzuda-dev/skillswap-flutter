@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 
 class AdminCategoryManagementScreen extends StatefulWidget {
   const AdminCategoryManagementScreen({super.key});
@@ -10,199 +11,148 @@ class AdminCategoryManagementScreen extends StatefulWidget {
 
 class _AdminCategoryManagementScreenState
     extends State<AdminCategoryManagementScreen> {
-  final List<Map<String, dynamic>> _categories = [
-    {
-      'id': '1',
-      'name': 'Design & Creative',
-      'skillsCount': 124,
-      'icon': Icons.palette_outlined,
-      'color': Color(0xFF7555F6),
-      'active': true,
-      'description': 'UI/UX, Graphic Design, Figma, 3D Modeling & Illustration',
-    },
-    {
-      'id': '2',
-      'name': 'Programming & Tech',
-      'skillsCount': 188,
-      'icon': Icons.code_rounded,
-      'color': Color(0xFF3B82F6),
-      'active': true,
-      'description': 'Flutter, React, Python, Backend, AI & Cloud Computing',
-    },
-    {
-      'id': '3',
-      'name': 'Languages',
-      'skillsCount': 72,
-      'icon': Icons.translate_rounded,
-      'color': Color(0xFF10B981),
-      'active': true,
-      'description': 'Spanish, French, Japanese, German & English Fluency',
-    },
-    {
-      'id': '4',
-      'name': 'Business & Marketing',
-      'skillsCount': 64,
-      'icon': Icons.trending_up_rounded,
-      'color': Color(0xFFF59E0B),
-      'active': true,
-      'description': 'Product Management, SEO, Digital Marketing & Growth',
-    },
-    {
-      'id': '5',
-      'name': 'Music & Audio',
-      'skillsCount': 42,
-      'icon': Icons.music_note_rounded,
-      'color': Color(0xFFEC4899),
-      'active': true,
-      'description': 'Guitar, Piano, Vocal Training, Music Production & Mixing',
-    },
-    {
-      'id': '6',
-      'name': 'Photography & Video',
-      'skillsCount': 38,
-      'icon': Icons.camera_alt_outlined,
-      'color': Color(0xFF8B5CF6),
-      'active': true,
-      'description': 'Portrait Photography, Lightroom, Premiere Pro & Cinematography',
-    },
-  ];
+  bool _isLoading = true;
+  List<CategoryModel> _categories = [];
 
-  void _showAddCategoryDialog() {
-    final nameController = TextEditingController();
-    final descController = TextEditingController();
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
 
-    showModalBottomSheet(
+  Future<void> _loadCategories() async {
+    try {
+      final cats = await AppState.instance.categories.getCategories();
+      if (mounted) {
+        setState(() {
+          _categories = cats;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _showCategoryDialog({CategoryModel? existing}) async {
+    final nameController = TextEditingController(text: existing?.name ?? '');
+    final descController = TextEditingController(text: existing?.description ?? '');
+    final isEdit = existing != null;
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Add Category',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
-                    ),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E8F0),
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Category Name',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 16),
+              Text(
+                isEdit ? 'Edit Category' : 'Add Skill Category',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 16),
               TextField(
                 controller: nameController,
                 decoration: InputDecoration(
+                  labelText: 'Category Name',
                   hintText: 'e.g. Data Science & AI',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Description & Sub-skills',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 14),
               TextField(
                 controller: descController,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  hintText: 'e.g. Machine Learning, Python, Statistics...',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                  labelText: 'Description',
+                  hintText: 'Topics covered under this category',
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 48,
                 child: ElevatedButton(
-                  onPressed: () {
-                    if (nameController.text.trim().isNotEmpty) {
-                      setState(() {
-                        _categories.add({
-                          'id': DateTime.now().millisecondsSinceEpoch.toString(),
-                          'name': nameController.text.trim(),
-                          'skillsCount': 0,
-                          'icon': Icons.category_rounded,
-                          'color': const Color(0xFF7555F6),
-                          'active': true,
-                          'description': descController.text.trim(),
-                        });
-                      });
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Category created successfully'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
+                  onPressed: () async {
+                    final name = nameController.text.trim();
+                    final desc = descController.text.trim();
+                    if (name.isEmpty) return;
+                    Navigator.pop(ctx);
+
+                    if (isEdit) {
+                      await AppState.instance.categories.updateCategory(
+                        id: existing.id,
+                        name: name,
+                        description: desc,
+                      );
+                    } else {
+                      await AppState.instance.categories.createCategory(
+                        name: name,
+                        description: desc.isEmpty ? 'General $name skills' : desc,
                       );
                     }
+                    AppState.instance.notifyDataChanged();
+                    await _loadCategories();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isEdit ? 'Category "$name" updated' : 'Category "$name" added',
+                        ),
+                        backgroundColor: const Color(0xFF10B981),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF141927),
+                    backgroundColor: const Color(0xFF7555F6),
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     elevation: 0,
                   ),
-                  child: const Text(
-                    'Create Category',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Text(
+                    isEdit ? 'Save Changes' : 'Create Category',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -213,6 +163,29 @@ class _AdminCategoryManagementScreenState
     );
   }
 
+  Future<void> _deleteCategory(CategoryModel cat) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Category?'),
+        content: Text('Delete "${cat.name}" and its associated skills?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await AppState.instance.categories.deleteCategory(cat.id);
+      AppState.instance.notifyDataChanged();
+      await _loadCategories();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -220,132 +193,136 @@ class _AdminCategoryManagementScreenState
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 18),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 18,
+            color: Color(0xFF0F172A),
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Category Management',
           style: TextStyle(
             color: Color(0xFF0F172A),
-            fontSize: 18,
             fontWeight: FontWeight.w800,
+            fontSize: 18,
           ),
         ),
-        centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_rounded, color: Color(0xFF7555F6), size: 28),
-            onPressed: _showAddCategoryDialog,
+            onPressed: () => _showCategoryDialog(),
+            icon: const Icon(Icons.add_circle_outline_rounded, color: Color(0xFF7555F6)),
           ),
-          const SizedBox(width: 8),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFF1F5F9), height: 1),
-        ),
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(20),
-        itemCount: _categories.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final cat = _categories[index];
-          final bool isActive = cat['active'] as bool;
-
-          return Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: (cat['color'] as Color).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    cat['icon'] as IconData,
-                    color: cat['color'] as Color,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              cat['name'] as String,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _loadCategories,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
+                itemCount: _categories.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final cat = _categories[index];
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFFF1F5F9),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: cat.color.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(cat.icon, color: cat.color, size: 22),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.name,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${cat.skillsCount} skills linked',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          Switch.adaptive(
-                            value: isActive,
-                            activeTrackColor: const Color(0xFF06B6D4),
-                            activeThumbColor: Colors.white,
-                            onChanged: (val) {
-                              setState(() {
-                                cat['active'] = val;
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        cat['description'] as String,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
+                            Switch.adaptive(
+                              value: cat.isActive,
+                              activeTrackColor: const Color(0xFF7555F6),
+                              onChanged: (val) async {
+                                await AppState.instance.categories.updateCategory(
+                                  id: cat.id,
+                                  isActive: val,
+                                );
+                                AppState.instance.notifyDataChanged();
+                                await _loadCategories();
+                              },
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(12),
+                        const SizedBox(height: 10),
+                        Text(
+                          cat.description,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
-                        child: Text(
-                          '${cat['skillsCount']} Skills Offered',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
-                          ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => _showCategoryDialog(existing: cat),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text('Edit'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => _deleteCategory(cat),
+                              icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFEF4444)),
+                              label: const Text('Delete', style: TextStyle(color: Color(0xFFEF4444))),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          );
-        },
-      ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddCategoryDialog,
-        backgroundColor: const Color(0xFF141927),
+        onPressed: () => _showCategoryDialog(),
+        backgroundColor: const Color(0xFF7555F6),
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: const Text(
           'Add Category',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
         ),
       ),
     );

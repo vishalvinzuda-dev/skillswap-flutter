@@ -1,12 +1,75 @@
 import 'package:flutter/material.dart';
-import 'auth_widgets.dart';
-import '../dashboard/dashboard_screen.dart';
-import 'forgot_password_screen.dart';
+import '../../data/data.dart';
 import '../admin/admin_panel_screen.dart';
+import '../dashboard/dashboard_screen.dart';
+import 'auth_widgets.dart';
+import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _emailController = TextEditingController(text: 'sarah.j@uxdesign.com');
+  final _passwordController = TextEditingController(text: '123456');
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleLogin({bool asAdmin = false}) async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      _showError('Please enter your email and password.');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final user = await AppState.instance.login(
+        email: email,
+        password: password,
+        requireAdmin: asAdmin,
+      );
+      if (!mounted) return;
+      final target = (asAdmin || user.isAdmin)
+          ? const AdminPanelScreen()
+          : const SkillSwapDashboard();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => target),
+      );
+    } on ApiException catch (e) {
+      if (mounted) _showError(e.message);
+    } catch (_) {
+      if (mounted) {
+        _showError('Could not connect to XAMPP server at ${ApiClient.resolveDefaultBaseUrl()}.');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
+  }
+
+  void _fillDemo(String email, String password) {
+    setState(() {
+      _emailController.text = email;
+      _passwordController.text = password;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,11 +104,32 @@ class LoginScreen extends StatelessWidget {
                         'Sign in to continue your learning\njourney.',
                         style: TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _DemoPill(
+                            label: 'Sarah (Mentor)',
+                            onTap: () => _fillDemo('sarah.j@uxdesign.com', '123456'),
+                          ),
+                          _DemoPill(
+                            label: 'Alex (Learner)',
+                            onTap: () => _fillDemo('alex.j@example.com', '123456'),
+                          ),
+                          _DemoPill(
+                            label: 'Admin',
+                            onTap: () => _fillDemo('john@skillswap.com', 'admin123'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
                       buildField(
                         'Email Address',
                         'name@example.com',
                         icon: Icons.mail_outline,
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
                       ),
                       const SizedBox(height: 16),
                       buildField(
@@ -53,6 +137,7 @@ class LoginScreen extends StatelessWidget {
                         '••••••••',
                         icon: Icons.lock_outline,
                         isPassword: true,
+                        controller: _passwordController,
                       ),
                       const SizedBox(height: 12),
                       Align(
@@ -78,25 +163,24 @@ class LoginScreen extends StatelessWidget {
                       ),
                       const Spacer(),
                       const SizedBox(height: 24),
-                      buildButton('Login', () {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                            builder: (_) => const SkillSwapDashboard(),
-                          ),
-                        );
-                      }),
+                      buildButton(
+                        'Login',
+                        _isLoading ? null : () => _handleLogin(),
+                        isLoading: _isLoading,
+                      ),
                       const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
                         height: 52,
                         child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                builder: (_) => const AdminPanelScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: _isLoading
+                              ? null
+                              : () async {
+                                  if (_emailController.text.trim() != 'john@skillswap.com') {
+                                    _fillDemo('john@skillswap.com', 'admin123');
+                                  }
+                                  await _handleLogin(asAdmin: true);
+                                },
                           icon: const Icon(
                             Icons.admin_panel_settings_rounded,
                             color: Color(0xFF141A28),
@@ -159,6 +243,36 @@ class LoginScreen extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoPill extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _DemoPill({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F4F8),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF475569),
+          ),
         ),
       ),
     );

@@ -1,43 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../common/widgets/illustrated_avatar.dart';
+import '../../data/data.dart';
 import 'expert_profile_screen.dart';
-
-class DesignerModel {
-  final String name;
-  final String role;
-  final String location;
-  final int swapsCount;
-  final int skillsCount;
-  final List<String> tags;
-  final List<String> wantToLearn;
-  final String swapType;
-  final bool isOnline;
-  final bool hasActionPlus;
-  final Color? tagColor;
-  final Color? tagBgColor;
-
-  const DesignerModel({
-    required this.name,
-    required this.role,
-    required this.location,
-    required this.swapsCount,
-    required this.skillsCount,
-    required this.tags,
-    required this.wantToLearn,
-    required this.swapType,
-    this.isOnline = true,
-    this.hasActionPlus = true,
-    this.tagColor,
-    this.tagBgColor,
-  });
-}
 
 class UIDesignersScreen extends StatefulWidget {
   final String skillCategory;
-
-  const UIDesignersScreen({
-    super.key,
-    this.skillCategory = 'UI Designers',
-  });
+  const UIDesignersScreen({super.key, this.skillCategory = 'UI Designers'});
 
   @override
   State<UIDesignersScreen> createState() => _UIDesignersScreenState();
@@ -46,47 +14,14 @@ class UIDesignersScreen extends StatefulWidget {
 class _UIDesignersScreenState extends State<UIDesignersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _isLoading = true;
+  List<AppUser> _designers = [];
 
-  final List<DesignerModel> _designers = const [
-    DesignerModel(
-      name: 'Sarah Jenkins',
-      role: 'SENIOR UI DESIGNER',
-      location: 'San Francisco, CA',
-      swapsCount: 24,
-      skillsCount: 12,
-      tags: ['Figma', 'Prototyping', 'Design Systems'],
-      wantToLearn: ['French', 'Guitar', 'Public Speaking'],
-      swapType: 'Swap only',
-      isOnline: true,
-      hasActionPlus: true,
-    ),
-    DesignerModel(
-      name: 'Marcus Sterling',
-      role: 'EXPERT UI/UX DESIGNER',
-      location: 'London, UK',
-      swapsCount: 18,
-      skillsCount: 9,
-      tags: ['Visual Arts', 'Branding', 'UI Layout'],
-      wantToLearn: ['React Native', 'Blender 3D', 'Sound Design'],
-      swapType: 'Swap only',
-      isOnline: true,
-      hasActionPlus: true,
-    ),
-    DesignerModel(
-      name: 'Alex Rivera',
-      role: 'PRODUCT DESIGNER',
-      location: 'New York, NY',
-      swapsCount: 15,
-      skillsCount: 8,
-      tags: ['Motion', 'Micro-interactions'],
-      wantToLearn: ['Creative Writing', 'Piano', 'Data Viz'],
-      swapType: 'Swap or Mentoring',
-      isOnline: false,
-      hasActionPlus: false,
-      tagColor: Color(0xFFDC2626),
-      tagBgColor: Color(0xFFFEE2E2),
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadDesigners();
+  }
 
   @override
   void dispose() {
@@ -94,15 +29,34 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
     super.dispose();
   }
 
+  Future<void> _loadDesigners() async {
+    final uid = AppState.instance.currentUserId;
+    try {
+      final allMentors = await AppState.instance.users.getUsers(
+        mentorsOnly: true,
+        excludeUserId: uid > 0 ? uid : null,
+      );
+      if (mounted) {
+        setState(() {
+          _designers = allMentors;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filteredDesigners = _designers.where((d) {
-      final query = _searchQuery.toLowerCase();
-      final matchesName = d.name.toLowerCase().contains(query);
-      final matchesRole = d.role.toLowerCase().contains(query);
-      final matchesTag =
-          d.tags.any((tag) => tag.toLowerCase().contains(query));
-      return matchesName || matchesRole || matchesTag;
+    final filtered = _designers.where((d) {
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        return d.name.toLowerCase().contains(q) ||
+            d.title.toLowerCase().contains(q) ||
+            d.skillsOffer.any((t) => t.toLowerCase().contains(q));
+      }
+      return true;
     }).toList();
 
     return Scaffold(
@@ -110,9 +64,8 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Top App Bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
               child: Row(
                 children: [
                   GestureDetector(
@@ -121,119 +74,83 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: const Color(0xFFF1F5F9),
-                          width: 1.5,
+                          color: const Color(0xFFE2E8F0),
+                          width: 1.2,
                         ),
-                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
-                        Icons.chevron_left_rounded,
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 16,
                         color: Color(0xFF141A28),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Text(
                       widget.skillCategory,
                       style: const TextStyle(
-                        fontSize: 20,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF141A28),
+                        letterSpacing: -0.4,
                       ),
-                    ),
-                  ),
-                  // Dark circular filter button matching design
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF141927),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.filter_alt_rounded,
-                      color: Colors.white,
-                      size: 20,
                     ),
                   ),
                 ],
               ),
             ),
 
-            // Search Bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: const Color(0xFFF1F5F9),
-                    width: 1.5,
+                    color: const Color(0xFFE2E8F0),
+                    width: 1.2,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
                 ),
                 child: TextField(
                   controller: _searchController,
-                  onChanged: (val) => setState(() => _searchQuery = val),
+                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
                   decoration: const InputDecoration(
-                    hintText: 'Search UI experts...',
-                    hintStyle: TextStyle(
-                      color: Color(0xFF94A3B8),
-                      fontSize: 14,
-                    ),
+                    hintText: 'Search by name, role, or skill...',
+                    hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
                     prefixIcon: Icon(
                       Icons.search_rounded,
                       color: Color(0xFF94A3B8),
-                      size: 22,
+                      size: 20,
                     ),
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 16),
+                    contentPadding: EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),
             ),
 
-            // Experts List
             Expanded(
-              child: filteredDesigners.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.person_search_outlined,
-                            size: 56,
-                            color: Colors.grey.shade300,
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filtered.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No matching mentors found.',
+                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                           ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'No designers found',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
-                            ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _loadDesigners,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) => _buildDesignerCard(filtered[index]),
                           ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
-                      itemCount: filteredDesigners.length,
-                      itemBuilder: (context, index) {
-                        final designer = filteredDesigners[index];
-                        return _buildDesignerCard(context, designer);
-                      },
-                    ),
+                        ),
             ),
           ],
         ),
@@ -241,16 +158,17 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
     );
   }
 
-  Widget _buildDesignerCard(BuildContext context, DesignerModel designer) {
+  Widget _buildDesignerCard(AppUser designer) {
+    final swapOnly = designer.goal == 'both';
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: const Color(0xFFF1F5F9),
-          width: 1.5,
+          color: const Color(0xFFE2E8F0),
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
@@ -263,61 +181,41 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row: Avatar + Info
           Row(
             children: [
-              // Avatar with Glowing Purple Border & Online Dot
               Stack(
-                alignment: Alignment.bottomRight,
                 children: [
                   Container(
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: designer.isOnline
-                            ? const Color(0xFF7555F6)
-                            : const Color(0xFFE2E8F0),
-                        width: 2.5,
-                      ),
+                      color: const Color(0xFFF1F5F9),
+                      border: Border.all(color: const Color(0xFFEDE9FE), width: 2),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: CircleAvatar(
-                        backgroundColor: const Color(0xFFF8FAFC),
-                        child: Text(
-                          designer.name.isNotEmpty ? designer.name[0] : 'U',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: designer.isOnline
-                                ? const Color(0xFF7555F6)
-                                : const Color(0xFF64748B),
-                          ),
-                        ),
+                    child: ClipOval(
+                      child: CustomPaint(
+                        painter: IllustratedAvatarPainter(accentColor: designer.avatarColor),
                       ),
                     ),
                   ),
                   if (designer.isOnline)
-                    Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF22C55E),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 2,
+                    Positioned(
+                      right: 2,
+                      bottom: 2,
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
                         ),
                       ),
                     ),
                 ],
               ),
-
-              const SizedBox(width: 16),
-
-              // Name and Role
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -332,147 +230,91 @@ class _UIDesignersScreenState extends State<UIDesignersScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      designer.role,
+                      designer.title.toUpperCase(),
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF94A3B8),
+                        letterSpacing: 0.5,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Skill Tags Row
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: designer.tags.map((tag) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: designer.tagBgColor ??
-                                const Color(0xFFF3F0FF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            tag,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: designer.tagColor ??
-                                  const Color(0xFF7555F6),
-                            ),
-                          ),
-                        );
-                      }).toList(),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-
-          // Divider
-          const Divider(
-            color: Color(0xFFF1F5F9),
-            thickness: 1.2,
-            height: 1,
-          ),
-
-          const SizedBox(height: 14),
-
-          // Footer: Swap label + View Profile Button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                designer.swapType,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF141A28),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: swapOnly ? const Color(0xFFEEF2FF) : const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  swapOnly ? 'Swap only' : 'Swap or Mentoring',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: swapOnly ? const Color(0xFF4F46E5) : const Color(0xFFDC2626),
+                  ),
                 ),
               ),
-              GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ExpertProfileScreen(
-                        name: designer.name,
-                        role: designer.role,
-                        location: designer.location,
-                        swapsCount: designer.swapsCount,
-                        skillsCount: designer.skillsCount,
-                        skillsOffer: designer.tags,
-                        wantToLearn: designer.wantToLearn,
-                      ),
-                    ),
-                  );
-                },
-                child: designer.hasActionPlus
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7555F6),
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF7555F6)
-                                  .withValues(alpha: 0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'View Profile',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            SizedBox(width: 4),
-                            Icon(
-                              Icons.add_rounded,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ],
-                        ),
-                      )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Text(
-                            'View Profile',
-                            style: TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(width: 2),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: Color(0xFF64748B),
-                            size: 18,
-                          ),
-                        ],
-                      ),
-              ),
             ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: designer.skillsOffer.map((tag) {
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Text(
+                  tag,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ExpertProfileScreen(
+                      user: designer,
+                      userId: designer.id,
+                      name: designer.name,
+                      role: designer.title,
+                      location: designer.location,
+                      swapsCount: designer.swapsCount,
+                      skillsCount: designer.skillsCount,
+                      skillsOffer: designer.skillsOffer,
+                      wantToLearn: designer.skillsLearn,
+                    ),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF141927),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: const Text(
+                'View Profile',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
         ],
       ),

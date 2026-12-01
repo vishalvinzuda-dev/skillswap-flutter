@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import 'admin_widgets.dart';
 import 'admin_category_management_screen.dart';
 import '../profile/edit_profile_screen.dart';
@@ -27,56 +28,242 @@ class _AdminUsersViewState extends State<AdminUsersView> {
   bool _pushNotifications = true;
   bool _emailAlerts = false;
 
-  final List<Map<String, dynamic>> _users = [
-    {
-      'id': '1',
-      'name': 'Sarah Jenkins',
-      'email': 'sarah.j@uxdesign.com',
-      'status': 'Active',
-      'joined': 'Joined Oct 12, 2023',
-      'role': 'Senior Mentor',
-    },
-    {
-      'id': '2',
-      'name': 'Marcus Aurelius',
-      'email': 'm.aurelius@stoic.io',
-      'status': 'Pending',
-      'joined': 'Joined Oct 14, 2023',
-      'role': 'Learner',
-    },
-    {
-      'id': '3',
-      'name': 'David Chen',
-      'email': 'd.chen@coder.net',
-      'status': 'Suspended',
-      'joined': 'Joined Oct 05, 2023',
-      'role': 'Mentor',
-    },
-    {
-      'id': '4',
-      'name': 'Emily Watson',
-      'email': 'e.watson@creative.com',
-      'status': 'Active',
-      'joined': 'Joined Sep 28, 2023',
-      'role': 'Learner',
-    },
-    {
-      'id': '5',
-      'name': 'Alex Johnson',
-      'email': 'alex.j@example.com',
-      'status': 'Active',
-      'joined': 'Joined Sep 24, 2023',
-      'role': 'Learner',
-    },
-    {
-      'id': '6',
-      'name': 'Carlos Rivera',
-      'email': 'carlos.r@datasci.org',
-      'status': 'Active',
-      'joined': 'Joined Sep 19, 2023',
-      'role': 'Mentor',
-    },
-  ];
+  bool _isLoading = true;
+  int _totalUsersCount = 0;
+  int _activeTodayCount = 0;
+  List<Map<String, dynamic>> _users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    AppState.instance.addListener(_onStateChanged);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadData();
+  }
+
+  Future<void> _loadData() async {
+    try {
+      final results = await Future.wait([
+        AppState.instance.users.getUsers(),
+        AppState.instance.admin.getDashboard(),
+      ]);
+      if (!mounted) return;
+      final list = (results[0] as List<AppUser>).where((u) => !u.isAdmin).toList();
+      final dash = results[1] as AdminDashboardData;
+      setState(() {
+        _users = list
+            .map((u) => {
+                  'id': u.id,
+                  'name': u.name,
+                  'email': u.email,
+                  'status': u.status,
+                  'joined': u.joinedLabel,
+                  'role': u.role,
+                  'title': u.title,
+                  'location': u.location,
+                })
+            .toList();
+        _totalUsersCount = dash.stats.totalUsers;
+        _activeTodayCount = dash.stats.activeToday;
+        _maintenanceMode = dash.settings.maintenanceMode;
+        _pushNotifications = dash.settings.pushNotifications;
+        _emailAlerts = dash.settings.emailAlerts;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _showUserFormSheet({Map<String, dynamic>? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?['name']?.toString() ?? '');
+    final emailCtrl = TextEditingController(text: existing?['email']?.toString() ?? '');
+    final titleCtrl = TextEditingController(text: existing?['title']?.toString() ?? 'SkillSwap Member');
+    final locCtrl = TextEditingController(text: existing?['location']?.toString() ?? '');
+    final pwCtrl = TextEditingController(text: '123456');
+    String role = existing?['role']?.toString() ?? 'Learner';
+    if (!['Learner', 'Mentor', 'Senior Mentor'].contains(role)) role = 'Learner';
+    String status = existing?['status']?.toString() ?? 'Active';
+    final isEdit = existing != null;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isEdit ? 'Edit User' : 'Create New User',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Full Name',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (!isEdit) ...[
+                  TextField(
+                    controller: emailCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Email',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pwCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'Initial Password',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Headline / Title',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: locCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Location',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: role,
+                  decoration: InputDecoration(
+                    labelText: 'Role',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: const ['Learner', 'Mentor', 'Senior Mentor']
+                      .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModal(() => role = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: status,
+                  decoration: InputDecoration(
+                    labelText: 'Status',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: const ['Active', 'Pending', 'Suspended']
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModal(() => status = v);
+                  },
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7555F6),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: () async {
+                      if (nameCtrl.text.trim().isEmpty) return;
+                      Navigator.pop(ctx);
+                      if (isEdit) {
+                        await AppState.instance.users.updateUser(
+                          id: existing['id'] as int,
+                          name: nameCtrl.text.trim(),
+                          title: titleCtrl.text.trim(),
+                          location: locCtrl.text.trim(),
+                          role: role,
+                          status: status,
+                        );
+                      } else {
+                        if (emailCtrl.text.trim().isEmpty) return;
+                        await AppState.instance.users.createUser(
+                          name: nameCtrl.text.trim(),
+                          email: emailCtrl.text.trim(),
+                          password: pwCtrl.text.isEmpty ? '123456' : pwCtrl.text,
+                          role: role,
+                          title: titleCtrl.text.trim(),
+                          location: locCtrl.text.trim(),
+                          status: status,
+                        );
+                      }
+                      AppState.instance.notifyDataChanged();
+                      await _loadData();
+                    },
+                    child: Text(
+                      isEdit ? 'Save User' : 'Create User',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteUser(Map<String, dynamic> user) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete User?'),
+        content: Text("Delete ${user['name']} and all their swaps/sessions?"),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await AppState.instance.users.deleteUser(user['id'] as int);
+      AppState.instance.notifyDataChanged();
+      await _loadData();
+    }
+  }
 
   void _showFilterModal() {
     showModalBottomSheet(
@@ -194,21 +381,40 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                   },
                 ),
                 ListTile(
+                  leading: const Icon(Icons.edit_outlined, color: Color(0xFF3B82F6)),
+                  title: const Text('Edit User', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Update name, role, or location'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showUserFormSheet(existing: user);
+                  },
+                ),
+                ListTile(
                   leading: const Icon(Icons.manage_accounts_outlined, color: Color(0xFF16A34A)),
                   title: const Text('Change User Status', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text('Current status: ${user['status']}'),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final nextStatus = user['status'] == 'Active' ? 'Suspended' : 'Active';
+                    await AppState.instance.users.updateUser(
+                      id: user['id'] as int,
+                      status: nextStatus,
+                    );
+                    AppState.instance.notifyDataChanged();
+                    await _loadData();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("Updated ${user['name']} to $nextStatus")),
+                      );
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+                  title: const Text('Delete User', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFEF4444))),
                   onTap: () {
                     Navigator.pop(ctx);
-                    setState(() {
-                      if (user['status'] == 'Active') {
-                        user['status'] = 'Suspended';
-                      } else {
-                        user['status'] = 'Active';
-                      }
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Updated ${user['name']} to ${user['status']}")),
-                    );
+                    _deleteUser(user);
                   },
                 ),
               ],
@@ -305,15 +511,25 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     if (newPw.text.length >= 6 && newPw.text == confirmPw.text) {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Password updated successfully'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
+                      final targetId = (_selectedUser?['id'] as int?) ?? 1;
+                      await AppState.instance.auth.changePassword(
+                        userId: targetId,
+                        currentPassword: '',
+                        newPassword: newPw.text,
+                        adminOverride: true,
                       );
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Password updated successfully'),
+                            backgroundColor: Color(0xFF10B981),
+                          ),
+                        );
+                      }
                     }
                   },
                   style: ElevatedButton.styleFrom(
@@ -529,17 +745,33 @@ class _AdminUsersViewState extends State<AdminUsersView> {
             // Header: Logo & Avatar
             AdminTopBar(onAvatarTap: widget.onAvatarTap),
 
-            // Title: "User Details"
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 6, 24, 16),
-              child: Text(
-                'User Details',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.6,
-                ),
+            // Title: "User Details" + Add User button
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'User Details',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () => _showUserFormSheet(),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Add'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7555F6),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -657,12 +889,12 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
+                                const Text(
                                   'TOTAL USERS',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -673,13 +905,13 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                                     letterSpacing: 0.3,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    '2,482',
-                                    style: TextStyle(
+                                    '$_totalUsersCount',
+                                    style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF0F172A),
@@ -729,12 +961,12 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
+                                const Text(
                                   'ACTIVE TODAY',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -745,13 +977,13 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                                     letterSpacing: 0.3,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    '204',
-                                    style: TextStyle(
+                                    '$_activeTodayCount',
+                                    style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF0F172A),
@@ -792,9 +1024,9 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                       color: const Color(0xFFF3E8FF),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Text(
-                      'Showing 120',
-                      style: TextStyle(
+                    child: Text(
+                      'Showing ${filteredUsers.length}',
+                      style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF7C3AED),
@@ -807,8 +1039,14 @@ class _AdminUsersViewState extends State<AdminUsersView> {
 
             const SizedBox(height: 14),
 
-            // User Cards List (Tapping any user redirects to User Settings, matching the Figma prototype!)
-            ListView.separated(
+            // User Cards List
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else
+              ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               physics: const NeverScrollableScrollPhysics(),
               shrinkWrap: true,
@@ -1067,8 +1305,10 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         activeTrackColor: const Color(0xFF06B6D4),
                         activeThumbColor: Colors.white,
                         inactiveTrackColor: const Color(0xFFE2E8F0),
-                        onChanged: (val) {
+                        onChanged: (val) async {
                           setState(() => _maintenanceMode = val);
+                          await AppState.instance.admin.updateSettings({'maintenance_mode': val});
+                          if (!mounted) return;
                           ScaffoldMessenger.of(context).hideCurrentSnackBar();
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -1135,8 +1375,9 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         activeTrackColor: const Color(0xFF06B6D4),
                         activeThumbColor: Colors.white,
                         inactiveTrackColor: const Color(0xFFE2E8F0),
-                        onChanged: (val) {
+                        onChanged: (val) async {
                           setState(() => _pushNotifications = val);
+                          await AppState.instance.admin.updateSettings({'push_notifications': val});
                         },
                       ),
                     ),
@@ -1149,8 +1390,9 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         activeTrackColor: const Color(0xFF06B6D4),
                         activeThumbColor: Colors.white,
                         inactiveTrackColor: const Color(0xFFE2E8F0),
-                        onChanged: (val) {
+                        onChanged: (val) async {
                           setState(() => _emailAlerts = val);
+                          await AppState.instance.admin.updateSettings({'email_alerts': val});
                         },
                       ),
                     ),

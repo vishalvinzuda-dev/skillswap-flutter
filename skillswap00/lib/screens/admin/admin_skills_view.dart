@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import 'admin_widgets.dart';
 
 class SkillRequestData {
+  final int skillId;
+  final int categoryId;
   final String id;
   final String categoryTag;
   final Color tagBgColor;
@@ -17,6 +20,8 @@ class SkillRequestData {
   String status;
 
   SkillRequestData({
+    required this.skillId,
+    required this.categoryId,
     required this.id,
     required this.categoryTag,
     required this.tagBgColor,
@@ -31,6 +36,27 @@ class SkillRequestData {
     required this.sessions,
     required this.status,
   });
+
+  factory SkillRequestData.fromSkill(SkillModel s) {
+    final desc = s.description;
+    return SkillRequestData(
+      skillId: s.id,
+      categoryId: s.categoryId,
+      id: '${s.id}',
+      categoryTag: s.tagLabel,
+      tagBgColor: s.tagBgColor,
+      tagTextColor: s.tagTextColor,
+      title: s.title,
+      shortDescription: desc.length > 75 ? '${desc.substring(0, 75)}...' : desc,
+      fullDescription: desc,
+      requesterName: s.requesterName ?? 'Community Member',
+      timeAgo: s.timeAgo,
+      category: s.categoryName,
+      level: s.level,
+      sessions: s.sessionsFormat,
+      status: s.approvalStatus,
+    );
+  }
 }
 
 class AdminSkillsView extends StatefulWidget {
@@ -44,117 +70,216 @@ class AdminSkillsView extends StatefulWidget {
 
 class _AdminSkillsViewState extends State<AdminSkillsView> {
   String _selectedTab = 'Pending';
+  bool _isLoading = true;
+  List<SkillRequestData> _requests = [];
+  List<CategoryModel> _categories = [];
 
-  final List<SkillRequestData> _requests = [
-    SkillRequestData(
-      id: '1',
-      categoryTag: 'AI & TECH',
-      tagBgColor: const Color(0xFFE0F7FA),
-      tagTextColor: const Color(0xFF00BCD4),
-      title: 'Advanced Prompt Engineering',
-      shortDescription:
-          'Comprehensive techniques for LLM optimization including chain-of-thought,...',
-      fullDescription:
-          'Comprehensive techniques for LLM optimization including chain-of-thought, retrieval-augmented generation (RAG), few-shot prompting, and evaluation frameworks for enterprise applications.',
-      requesterName: 'Alex M.',
-      timeAgo: '2 hours ago',
-      category: 'Artificial Intelligence & NLP',
-      level: 'Advanced',
-      sessions: '4 Sessions • 1 hr each',
-      status: 'Pending',
-    ),
-    SkillRequestData(
-      id: '2',
-      categoryTag: 'DESIGN',
-      tagBgColor: const Color(0xFFEDE9FE),
-      tagTextColor: const Color(0xFF7C3AED),
-      title: 'Motion Principles in UX',
-      shortDescription:
-          'Teaching the fundamental laws of animation applied to digital interfaces to...',
-      fullDescription:
-          'Teaching the fundamental laws of animation applied to digital interfaces to enhance usability, provide feedback, and create polished micro-interactions in mobile and web apps.',
-      requesterName: 'Sarah J.',
-      timeAgo: '5 hours ago',
-      category: 'UI/UX & Product Design',
-      level: 'Intermediate',
-      sessions: '3 Sessions • 45 mins each',
-      status: 'Pending',
-    ),
-    SkillRequestData(
-      id: '3',
-      categoryTag: 'BUSINESS',
-      tagBgColor: const Color(0xFFFEF3C7),
-      tagTextColor: const Color(0xFFD97706),
-      title: 'Ethical Negotiation',
-      shortDescription:
-          'Focusing on win-win scenarios and long-term relationship building in professional...',
-      fullDescription:
-          'Focusing on win-win scenarios and long-term relationship building in professional contracts, salary discussions, and cross-team partnerships.',
-      requesterName: 'David C.',
-      timeAgo: 'Yesterday',
-      category: 'Business & Leadership',
-      level: 'All Levels',
-      sessions: '2 Sessions • 1.5 hrs each',
-      status: 'Pending',
-    ),
-    SkillRequestData(
-      id: '4',
-      categoryTag: 'AI & TECH',
-      tagBgColor: const Color(0xFFE0F7FA),
-      tagTextColor: const Color(0xFF00BCD4),
-      title: 'Full-Stack GraphQL APIs',
-      shortDescription:
-          'Building performant GraphQL microservices with Apollo Server and schema federation...',
-      fullDescription:
-          'Building performant GraphQL microservices with Apollo Server, schema federation, rate limiting, and real-time WebSocket subscriptions.',
-      requesterName: 'Carlos Rivera',
-      timeAgo: '2 days ago',
-      category: 'Cloud & Tech',
-      level: 'Advanced',
-      sessions: '5 Sessions • 1 hr each',
-      status: 'Approved',
-    ),
-    SkillRequestData(
-      id: '5',
-      categoryTag: 'DESIGN',
-      tagBgColor: const Color(0xFFEDE9FE),
-      tagTextColor: const Color(0xFF7C3AED),
-      title: 'Design Systems with Figma Tokens',
-      shortDescription:
-          'Implementing multi-brand design tokens, sync with GitHub, and component governance...',
-      fullDescription:
-          'Implementing multi-brand design tokens, sync with GitHub, and component governance for large cross-functional teams.',
-      requesterName: 'Jessica Lee',
-      timeAgo: '3 days ago',
-      category: 'UI/UX Design',
-      level: 'Intermediate',
-      sessions: '3 Sessions • 1 hr each',
-      status: 'Approved',
-    ),
-    SkillRequestData(
-      id: '6',
-      categoryTag: 'BUSINESS',
-      tagBgColor: const Color(0xFFFEF3C7),
-      tagTextColor: const Color(0xFFD97706),
-      title: 'High-Frequency Crypto Arbitrage',
-      shortDescription:
-          'Automated pump trading bots and unregulated speculative schemes violating rules...',
-      fullDescription:
-          'High-risk speculative financial schemes that do not meet platform community and safety guidelines.',
-      requesterName: 'Anonymous Trader',
-      timeAgo: '4 days ago',
-      category: 'Finance',
-      level: 'Unspecified',
-      sessions: '1 Session • 30 mins',
-      status: 'Rejected',
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    AppState.instance.addListener(_onStateChanged);
+    _loadSkills();
+  }
 
-  void _approveRequest(SkillRequestData item) {
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadSkills();
+  }
+
+  Future<void> _loadSkills() async {
+    try {
+      final results = await Future.wait([
+        AppState.instance.skills.getSkills(),
+        AppState.instance.categories.getCategories(),
+      ]);
+      if (!mounted) return;
+      final skills = results[0] as List<SkillModel>;
+      final cats = results[1] as List<CategoryModel>;
+      setState(() {
+        _requests = skills.map(SkillRequestData.fromSkill).toList();
+        _categories = cats;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _showSkillFormSheet({SkillRequestData? existing}) async {
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final descCtrl = TextEditingController(text: existing?.fullDescription ?? '');
+    final formatCtrl = TextEditingController(
+      text: existing?.sessions ?? '3 Sessions • 1 hr each',
+    );
+    int categoryId = existing?.categoryId ?? (_categories.isNotEmpty ? _categories.first.id : 1);
+    String level = existing?.level ?? 'Intermediate';
+    if (!['Beginner', 'Intermediate', 'Advanced', 'All Levels'].contains(level)) {
+      level = 'Intermediate';
+    }
+    String status = existing?.status ?? 'Approved';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  existing == null ? 'Create Skill' : 'Edit Skill',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Skill Title',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_categories.isNotEmpty)
+                  DropdownButtonFormField<int>(
+                    initialValue: _categories.any((c) => c.id == categoryId)
+                        ? categoryId
+                        : _categories.first.id,
+                    decoration: InputDecoration(
+                      labelText: 'Category',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    items: _categories
+                        .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setModal(() => categoryId = v);
+                    },
+                  ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: level,
+                  decoration: InputDecoration(
+                    labelText: 'Level',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: const ['Beginner', 'Intermediate', 'Advanced', 'All Levels']
+                      .map((l) => DropdownMenuItem(value: l, child: Text(l)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModal(() => level = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: formatCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Sessions Format',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Description',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7555F6),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: () async {
+                      final title = titleCtrl.text.trim();
+                      if (title.isEmpty) return;
+                      Navigator.pop(ctx);
+                      if (existing == null) {
+                        final catName = _categories
+                            .firstWhere(
+                              (c) => c.id == categoryId,
+                              orElse: () => _categories.first,
+                            )
+                            .name;
+                        await AppState.instance.skills.createSkill(
+                          categoryId: categoryId,
+                          title: title,
+                          description: descCtrl.text.trim(),
+                          level: level,
+                          sessionsFormat: formatCtrl.text.trim(),
+                          tagLabel: catName.toUpperCase(),
+                          requestedByUserId: AppState.instance.currentUserId > 0
+                              ? AppState.instance.currentUserId
+                              : 1,
+                          approvalStatus: status,
+                        );
+                      } else {
+                        await AppState.instance.skills.updateSkill(
+                          id: existing.skillId,
+                          categoryId: categoryId,
+                          title: title,
+                          description: descCtrl.text.trim(),
+                          level: level,
+                          sessionsFormat: formatCtrl.text.trim(),
+                        );
+                      }
+                      AppState.instance.notifyDataChanged();
+                      await _loadSkills();
+                    },
+                    child: Text(
+                      existing == null ? 'Create Skill' : 'Save Changes',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteSkill(SkillRequestData item) async {
+    await AppState.instance.skills.deleteSkill(item.skillId);
+    AppState.instance.notifyDataChanged();
+    await _loadSkills();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Deleted skill '${item.title}'")),
+      );
+    }
+  }
+
+  Future<void> _approveRequest(SkillRequestData item) async {
     final previousStatus = item.status;
-    setState(() {
-      item.status = 'Approved';
-    });
+    await AppState.instance.skills.updateSkill(id: item.skillId, approvalStatus: 'Approved');
+    AppState.instance.notifyDataChanged();
+    await _loadSkills();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -165,21 +290,22 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
         action: SnackBarAction(
           label: 'UNDO',
           textColor: Colors.white,
-          onPressed: () {
-            setState(() {
-              item.status = previousStatus;
-            });
+          onPressed: () async {
+            await AppState.instance.skills.updateSkill(id: item.skillId, approvalStatus: previousStatus);
+            AppState.instance.notifyDataChanged();
+            await _loadSkills();
           },
         ),
       ),
     );
   }
 
-  void _rejectRequest(SkillRequestData item) {
+  Future<void> _rejectRequest(SkillRequestData item) async {
     final previousStatus = item.status;
-    setState(() {
-      item.status = 'Rejected';
-    });
+    await AppState.instance.skills.updateSkill(id: item.skillId, approvalStatus: 'Rejected');
+    AppState.instance.notifyDataChanged();
+    await _loadSkills();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -190,20 +316,21 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
         action: SnackBarAction(
           label: 'UNDO',
           textColor: Colors.white,
-          onPressed: () {
-            setState(() {
-              item.status = previousStatus;
-            });
+          onPressed: () async {
+            await AppState.instance.skills.updateSkill(id: item.skillId, approvalStatus: previousStatus);
+            AppState.instance.notifyDataChanged();
+            await _loadSkills();
           },
         ),
       ),
     );
   }
 
-  void _restoreToPending(SkillRequestData item) {
-    setState(() {
-      item.status = 'Pending';
-    });
+  Future<void> _restoreToPending(SkillRequestData item) async {
+    await AppState.instance.skills.updateSkill(id: item.skillId, approvalStatus: 'Pending');
+    AppState.instance.notifyDataChanged();
+    await _loadSkills();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -484,6 +611,41 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _showSkillFormSheet(existing: item);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit Skill'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _deleteSkill(item);
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFEF4444)),
+                      label: const Text('Delete', style: TextStyle(color: Color(0xFFEF4444))),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFFECACA)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         );
@@ -535,17 +697,33 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
           // Admin Top Bar matching master page design
           AdminTopBar(onAvatarTap: widget.onAvatarTap),
 
-          // Title: "Skill Requests"
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 6, 24, 16),
-            child: Text(
-              'Skill Requests',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-                letterSpacing: -0.6,
-              ),
+          // Title: "Skill Requests" + Add Skill Button
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Skill Requests',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => _showSkillFormSheet(),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7555F6),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -561,16 +739,21 @@ class _AdminSkillsViewState extends State<AdminSkillsView> {
 
           // List of Cards
           Expanded(
-            child: filteredRequests.isEmpty
-                ? _buildEmptyState()
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
-                    itemCount: filteredRequests.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 16),
-                    itemBuilder: (context, index) {
-                      return _buildRequestCard(filteredRequests[index]);
-                    },
-                  ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : filteredRequests.isEmpty
+                    ? _buildEmptyState()
+                    : RefreshIndicator(
+                        onRefresh: _loadSkills,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+                          itemCount: filteredRequests.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 16),
+                          itemBuilder: (context, index) {
+                            return _buildRequestCard(filteredRequests[index]);
+                          },
+                        ),
+                      ),
           ),
         ],
       ),

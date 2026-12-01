@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../common/widgets/skillswap_emblem.dart';
+import '../../data/data.dart';
 import '../auth/login_screen.dart';
+import '../auth/signup_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -19,6 +21,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
   }
 
+  void _goToSignUp() {
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const SignUpScreen()));
+  }
+
   void _nextPage() {
     if (_currentIndex < 3) {
       _pageController.nextPage(
@@ -26,7 +34,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         curve: Curves.easeInOut,
       );
     } else {
-      _goToLogin();
+      _goToSignUp();
     }
   }
 
@@ -257,7 +265,11 @@ class _GoalStepState extends State<_GoalStep> {
   ) {
     bool isSelected = _selected == index;
     return GestureDetector(
-      onTap: () => setState(() => _selected = index),
+      onTap: () {
+        setState(() => _selected = index);
+        const levels = ['Beginner', 'Intermediate', 'Expert'];
+        AppState.instance.onboardingDraft.level = levels[index];
+      },
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -388,6 +400,7 @@ class _InterestsStepState extends State<_InterestsStep> {
                     } else {
                       _selected.add(interest);
                     }
+                    AppState.instance.onboardingDraft.interests = _selected.toList();
                   });
                 },
                 child: Container(
@@ -500,7 +513,11 @@ class _LevelStepState extends State<_LevelStep> {
   ) {
     bool isSelected = _selected == index;
     return GestureDetector(
-      onTap: () => setState(() => _selected = index),
+      onTap: () {
+        setState(() => _selected = index);
+        const levels = ['Beginner', 'Intermediate', 'Expert'];
+        AppState.instance.onboardingDraft.level = levels[index];
+      },
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -598,14 +615,23 @@ class _ProfileStep extends StatelessWidget {
               style: TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
             ),
             const SizedBox(height: 32),
-            _buildField('Full Name *', 'e.g. Alex Johnson'),
+            _buildField(
+              'Full Name *',
+              'e.g. Alex Johnson',
+              onChanged: (v) => AppState.instance.onboardingDraft.name = v.trim(),
+            ),
             const SizedBox(height: 16),
-            _buildField('Location', 'City, Country'),
+            _buildField(
+              'Location',
+              'City, Country',
+              onChanged: (v) => AppState.instance.onboardingDraft.location = v.trim(),
+            ),
             const SizedBox(height: 16),
             _buildField(
               'Email *',
               'name@example.com',
               icon: Icons.mail_outline,
+              onChanged: (v) => AppState.instance.onboardingDraft.email = v.trim(),
             ),
           ],
         ),
@@ -613,7 +639,12 @@ class _ProfileStep extends StatelessWidget {
     );
   }
 
-  Widget _buildField(String label, String hint, {IconData? icon}) {
+  Widget _buildField(
+    String label,
+    String hint, {
+    IconData? icon,
+    ValueChanged<String>? onChanged,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -627,6 +658,7 @@ class _ProfileStep extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         TextField(
+          onChanged: onChanged,
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../common/widgets/illustrated_avatar.dart';
+import '../../data/data.dart';
 import '../mentors/expert_profile_screen.dart';
 import 'schedule_screen.dart';
 import 'meeting_screen.dart';
 
 class SessionDetailsScreen extends StatelessWidget {
+  final SessionModel? session;
+  final int? sessionId;
   final String title;
   final String status;
   final String dateMonth;
@@ -17,6 +20,8 @@ class SessionDetailsScreen extends StatelessWidget {
 
   const SessionDetailsScreen({
     super.key,
+    this.session,
+    this.sessionId,
     this.title = 'UI Design Mentorship &\nPortfolio Review',
     this.status = 'Confirmed',
     this.dateMonth = 'OCT',
@@ -400,6 +405,7 @@ class SessionDetailsScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (_) => MeetingScreen(
+                              sessionId: sessionId ?? session?.id,
                               title: title,
                               participantName: participantName,
                               participantRole: participantRole,
@@ -425,6 +431,8 @@ class SessionDetailsScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (_) => RescheduleScreen(
+                              session: session,
+                              sessionId: sessionId ?? session?.id,
                               participantName: participantName,
                               participantRole: participantRole,
                             ),
@@ -526,7 +534,16 @@ class SessionDetailsScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: () {
+            onPressed: () async {
+              final id = sessionId ?? session?.id;
+              if (id != null) {
+                await AppState.instance.sessions.updateSession(
+                  id: id,
+                  status: 'Cancelled',
+                );
+                AppState.instance.notifyDataChanged();
+              }
+              if (!dialogCtx.mounted || !context.mounted) return;
               Navigator.pop(dialogCtx);
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(

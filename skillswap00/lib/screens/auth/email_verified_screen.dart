@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'auth_widgets.dart';
+import '../../data/data.dart';
 import '../dashboard/dashboard_screen.dart';
+import 'login_screen.dart';
 
 class EmailVerifiedScreen extends StatelessWidget {
   const EmailVerifiedScreen({super.key});
@@ -60,8 +62,11 @@ class EmailVerifiedScreen extends StatelessWidget {
               ),
               const Spacer(flex: 2),
               buildButton('Go to Home', () {
+                final target = AppState.instance.isLoggedIn
+                    ? const SkillSwapDashboard()
+                    : const LoginScreen();
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const SkillSwapDashboard()),
+                  MaterialPageRoute(builder: (_) => target),
                   (route) => false,
                 );
               }),

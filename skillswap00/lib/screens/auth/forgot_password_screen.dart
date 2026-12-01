@@ -2,8 +2,21 @@ import 'package:flutter/material.dart';
 import 'auth_widgets.dart';
 import 'verify_email_screen.dart';
 
-class ForgotPasswordScreen extends StatelessWidget {
+class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _emailController = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +58,8 @@ class ForgotPasswordScreen extends StatelessWidget {
                         'Email Address',
                         'name@example.com',
                         icon: Icons.mail_outline,
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
                       ),
                       const SizedBox(height: 24),
                       Container(
@@ -53,15 +68,15 @@ class ForgotPasswordScreen extends StatelessWidget {
                           color: const Color(0xFF7555F6).withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Row(
+                        child: const Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.info_outline_rounded,
                               color: Color(0xFF7555F6),
                               size: 20,
                             ),
-                            const SizedBox(width: 12),
-                            const Expanded(
+                            SizedBox(width: 12),
+                            Expanded(
                               child: Text(
                                 'Check your spam folder if you don\'t\nsee it.',
                                 style: TextStyle(
@@ -76,10 +91,17 @@ class ForgotPasswordScreen extends StatelessWidget {
                       const Spacer(),
                       const SizedBox(height: 24),
                       buildButton('Verify my Mail', () {
+                        final email = _emailController.text.trim();
+                        if (email.isEmpty || !email.contains('@')) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Please enter a valid email address.')),
+                          );
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const VerifyEmailScreen(),
+                            builder: (_) => VerifyEmailScreen(email: email),
                           ),
                         );
                       }),

@@ -3,7 +3,8 @@ import 'auth_widgets.dart';
 import 'create_new_password_screen.dart';
 
 class VerifyEmailScreen extends StatelessWidget {
-  const VerifyEmailScreen({super.key});
+  final String email;
+  const VerifyEmailScreen({super.key, this.email = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +37,11 @@ class VerifyEmailScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'We\'ve sent a 6-digit code to\nyour email address. Please\nenter it below to continue.',
-                        style: TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
+                      Text(
+                        email.isEmpty
+                            ? 'We\'ve sent a 6-digit code to\nyour email address. Please\nenter it below to continue.'
+                            : 'We\'ve sent a 6-digit code to\n$email. Please\nenter it below to continue.',
+                        style: const TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
                       ),
                       const SizedBox(height: 32),
                       const Text(
@@ -89,7 +92,7 @@ class VerifyEmailScreen extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const CreateNewPasswordScreen(),
+                            builder: (_) => CreateNewPasswordScreen(email: email),
                           ),
                         );
                       }),
@@ -105,7 +108,11 @@ class VerifyEmailScreen extends StatelessWidget {
                           const SizedBox(height: 4),
                           Center(
                             child: GestureDetector(
-                              onTap: () {},
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Verification code resent!')),
+                                );
+                              },
                               child: const Text(
                                 "Resend",
                                 style: TextStyle(

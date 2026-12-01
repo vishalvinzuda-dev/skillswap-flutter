@@ -1,57 +1,14 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import '../sessions/session_details_screen.dart';
-import 'send_request_screen.dart';
 import 'incoming_request_screen.dart';
-
-class RequestItem {
-  final String id;
-  final String name;
-  final String timestamp;
-  final String leftLabel;
-  final String offerSkill;
-  final String rightLabel;
-  final String wantSkill;
-  String status; // 'Pending', 'Accepted', 'Completed', 'Declined'
-  final String? note;
-
-  RequestItem({
-    required this.id,
-    required this.name,
-    required this.timestamp,
-    this.leftLabel = 'THEY OFFER',
-    required this.offerSkill,
-    this.rightLabel = 'THEY WANT',
-    required this.wantSkill,
-    required this.status,
-    this.note,
-  });
-}
-
-class OutgoingRequestItem {
-  final String name;
-  final String timestamp;
-  final String offeredSkill;
-  final String wantedSkill;
-  final String status;
-  final String note;
-
-  OutgoingRequestItem({
-    required this.name,
-    required this.timestamp,
-    required this.offeredSkill,
-    required this.wantedSkill,
-    this.status = 'Pending',
-    this.note = '',
-  });
-}
+import 'send_request_screen.dart';
 
 class MyRequestsScreen extends StatefulWidget {
-  final OutgoingRequestItem? newlySentRequest;
   final int initialTabIndex;
 
   const MyRequestsScreen({
     super.key,
-    this.newlySentRequest,
     this.initialTabIndex = 0,
   });
 
@@ -61,115 +18,124 @@ class MyRequestsScreen extends StatefulWidget {
 
 class _MyRequestsScreenState extends State<MyRequestsScreen> {
   late int _selectedTab;
-
-  final List<RequestItem> _incomingRequests = [
-    RequestItem(
-      id: 'req_1',
-      name: 'Marcus Aurelius',
-      timestamp: 'Sent Today, 10:15 AM',
-      leftLabel: 'THEY OFFER',
-      offerSkill: 'Stoic Philosophy',
-      rightLabel: 'THEY WANT',
-      wantSkill: 'UI/UX Design',
-      status: 'Pending',
-      note:
-          'I would love to learn UI/UX prototyping from you in exchange for structured discussions on Stoic ethics and mental resilience.',
-    ),
-    RequestItem(
-      id: 'req_2',
-      name: 'Sarah Jenkins',
-      timestamp: 'Yesterday, 4:20 PM',
-      leftLabel: 'THEY OFFER',
-      offerSkill: 'React Native',
-      rightLabel: 'THEY WANT',
-      wantSkill: 'User Research',
-      status: 'Accepted',
-      note:
-          'Hey! Looking forward to diving into user research frameworks together. I can help you build cross-platform mobile apps in return.',
-    ),
-    RequestItem(
-      id: 'req_3',
-      name: 'Kenji Sato',
-      timestamp: 'Oct 12, 2023',
-      leftLabel: 'SWAP',
-      offerSkill: 'Calligraphy',
-      rightLabel: 'FOR',
-      wantSkill: 'Typography',
-      status: 'Completed',
-      note:
-          'Wonderful exchange completed! Thanks for the deep dive into typography anatomy.',
-    ),
-  ];
-
-  late List<RequestItem> _outgoingRequests;
+  bool _isLoading = true;
+  List<SwapRequestModel> _incomingRequests = [];
+  List<SwapRequestModel> _outgoingRequests = [];
 
   @override
   void initState() {
     super.initState();
     _selectedTab = widget.initialTabIndex;
+    AppState.instance.addListener(_onStateChanged);
+    _loadSwaps();
+  }
 
-    _outgoingRequests = [
-      if (widget.newlySentRequest != null)
-        RequestItem(
-          id: 'req_new',
-          name: widget.newlySentRequest!.name,
-          timestamp: widget.newlySentRequest!.timestamp,
-          leftLabel: 'YOU OFFER',
-          offerSkill: widget.newlySentRequest!.offeredSkill,
-          rightLabel: 'YOU WANT',
-          wantSkill: widget.newlySentRequest!.wantedSkill,
-          status: widget.newlySentRequest!.status,
-          note: widget.newlySentRequest!.note,
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadSwaps();
+  }
+
+  Future<void> _loadSwaps() async {
+    final uid = AppState.instance.currentUserId;
+    if (uid <= 0) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+
+    try {
+      final results = await Future.wait([
+        AppState.instance.swaps.getSwaps(userId: uid, direction: 'incoming'),
+        AppState.instance.swaps.getSwaps(userId: uid, direction: 'outgoing'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _incomingRequests = results[0];
+        _outgoingRequests = results[1];
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleAcceptRequest(SwapRequestModel item) async {
+    try {
+      await AppState.instance.swaps.updateSwap(id: item.id, status: 'Accepted');
+      AppState.instance.notifyDataChanged();
+      await _loadSwaps();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Accepted swap request from ${item.senderName}!'),
+          backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          duration: const Duration(seconds: 2),
         ),
-      RequestItem(
-        id: 'out_1',
-        name: 'Alex Rivera',
-        timestamp: 'Oct 14, 2023',
-        leftLabel: 'YOU OFFER',
-        offerSkill: 'UI/UX Design',
-        rightLabel: 'YOU WANT',
-        wantSkill: 'Motion Graphics',
-        status: 'Accepted',
-        note:
-            'Hi Alex, I want to learn micro-interactions and motion curves in After Effects.',
-      ),
-      RequestItem(
-        id: 'out_2',
-        name: 'Elena Rostova',
-        timestamp: 'Sep 28, 2023',
-        leftLabel: 'YOU OFFER',
-        offerSkill: 'Prototyping',
-        rightLabel: 'YOU WANT',
-        wantSkill: 'Russian Language',
-        status: 'Completed',
-        note: 'Completed 4 conversational sessions.',
-      ),
-    ];
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
-  void _handleAcceptRequest(RequestItem item) {
-    setState(() {
-      item.status = 'Accepted';
-    });
+  Future<void> _handleCancelOutgoing(SwapRequestModel item) async {
+    try {
+      await AppState.instance.swaps.updateSwap(id: item.id, status: 'Cancelled');
+      AppState.instance.notifyDataChanged();
+      await _loadSwaps();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Accepted swap request from ${item.name}!'),
-        backgroundColor: const Color(0xFF10B981),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 2),
-      ),
+  Future<void> _navigateToSchedule(SwapRequestModel item, bool isIncoming) async {
+    final uid = AppState.instance.currentUserId;
+    final partnerName = isIncoming ? item.senderName : item.recipientName;
+    final partnerRole = isIncoming ? item.senderTitle : item.recipientTitle;
+    final title = '${item.offeredSkill} & ${item.wantedSkill} Swap';
+
+    // Check if session already exists for this swap
+    final existingSessions = await AppState.instance.sessions.getSessions(userId: uid);
+    SessionModel? linked;
+    for (final s in existingSessions) {
+      if (s.swapRequestId == item.id) {
+        linked = s;
+        break;
+      }
+    }
+
+    linked ??= await AppState.instance.sessions.createSession(
+      swapRequestId: item.id,
+      hostUserId: uid,
+      guestUserId: isIncoming ? item.senderId : item.recipientId,
+      title: title,
+      sessionDate: DateTime.now().add(const Duration(days: 2)),
+      startTime: '10:00 AM',
+      timeRange: '10:00 AM - 11:30 AM',
+      durationMinutes: 90,
+      platform: 'Zoom',
     );
-  }
+    AppState.instance.notifyDataChanged();
 
-  void _navigateToSchedule(RequestItem item) {
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => SessionDetailsScreen(
-          participantName: item.name,
-          title: '${item.offerSkill} & ${item.wantSkill} Swap',
+          session: linked,
+          sessionId: linked?.id,
+          participantName: partnerName,
+          participantRole: partnerRole,
+          title: title,
         ),
       ),
     );
@@ -177,15 +143,14 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentList =
-        _selectedTab == 0 ? _incomingRequests : _outgoingRequests;
+    final isIncoming = _selectedTab == 0;
+    final currentList = isIncoming ? _incomingRequests : _outgoingRequests;
 
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Column(
           children: [
-            // Top Navigation Bar
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
               child: Row(
@@ -198,41 +163,40 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: Colors.white,
-                        border: Border.all(
-                          color: const Color(0xFFE2E8F0),
-                          width: 1.2,
-                        ),
+                        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
                       ),
                       child: const Icon(
-                        Icons.chevron_left_rounded,
+                        Icons.arrow_back_rounded,
                         color: Color(0xFF141A28),
-                        size: 24,
+                        size: 20,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  const Text(
-                    'My Requests',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF141A28),
-                      letterSpacing: -0.3,
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'My Swap Requests',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF141A28),
+                        ),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 44),
                 ],
               ),
             ),
 
-            // Segmented Tab Selector (Incoming / Outgoing)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Container(
                 height: 48,
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2F6),
-                  borderRadius: BorderRadius.circular(16),
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   children: [
@@ -241,12 +205,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                         onTap: () => setState(() => _selectedTab = 0),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeInOut,
                           decoration: BoxDecoration(
-                            color: _selectedTab == 0
-                                ? Colors.white
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
+                            color: _selectedTab == 0 ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
                             boxShadow: _selectedTab == 0
                                 ? [
                                     BoxShadow(
@@ -255,18 +216,16 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                                       offset: const Offset(0, 2),
                                     ),
                                   ]
-                                : [],
+                                : null,
                           ),
                           child: Center(
                             child: Text(
-                              'Incoming',
+                              'Incoming (${_incomingRequests.length})',
                               style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: _selectedTab == 0
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: _selectedTab == 0
-                                    ? const Color(0xFF4F46E5)
+                                    ? const Color(0xFF141A28)
                                     : const Color(0xFF64748B),
                               ),
                             ),
@@ -279,12 +238,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                         onTap: () => setState(() => _selectedTab = 1),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeInOut,
                           decoration: BoxDecoration(
-                            color: _selectedTab == 1
-                                ? Colors.white
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
+                            color: _selectedTab == 1 ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
                             boxShadow: _selectedTab == 1
                                 ? [
                                     BoxShadow(
@@ -293,18 +249,16 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                                       offset: const Offset(0, 2),
                                     ),
                                   ]
-                                : [],
+                                : null,
                           ),
                           child: Center(
                             child: Text(
-                              'Outgoing',
+                              'Outgoing (${_outgoingRequests.length})',
                               style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: _selectedTab == 1
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: _selectedTab == 1
-                                    ? const Color(0xFF4F46E5)
+                                    ? const Color(0xFF141A28)
                                     : const Color(0xFF64748B),
                               ),
                             ),
@@ -317,62 +271,21 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
               ),
             ),
 
-            const SizedBox(height: 8),
-
-            // Request Cards List
             Expanded(
-              child: currentList.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.inbox_outlined,
-                            size: 56,
-                            color: const Color(0xFFCBD5E1),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : currentList.isEmpty
+                      ? _buildEmptyState()
+                      : RefreshIndicator(
+                          onRefresh: _loadSwaps,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                            itemCount: currentList.length,
+                            itemBuilder: (context, index) {
+                              return _buildRequestCard(currentList[index], isIncoming);
+                            },
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _selectedTab == 0
-                                ? 'No incoming requests yet'
-                                : 'No outgoing requests yet',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (_selectedTab == 1)
-                            ElevatedButton(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const SendRequestScreen(),
-                                  ),
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF4F46E5),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Text('Send New Request'),
-                            ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                      itemCount: currentList.length,
-                      itemBuilder: (context, index) {
-                        final item = currentList[index];
-                        return _buildRequestCard(item);
-                      },
-                    ),
+                        ),
             ),
           ],
         ),
@@ -380,17 +293,82 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
     );
   }
 
-  Widget _buildRequestCard(RequestItem item) {
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: const BoxDecoration(
+                color: Color(0xFFF1F5F9),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.swap_horiz_rounded,
+                size: 40,
+                color: Color(0xFF94A3B8),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _selectedTab == 0 ? 'No Incoming Requests' : 'No Outgoing Requests',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF141A28),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _selectedTab == 0
+                  ? 'When mentors or learners invite you to swap skills, their requests will appear here.'
+                  : 'Browse mentors and send a swap request to start learning new skills!',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.5),
+            ),
+            if (_selectedTab == 1) ...[
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SendRequestScreen()),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: const Text(
+                  'Send New Request',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRequestCard(SwapRequestModel item, bool isIncoming) {
+    final partnerName = isIncoming ? item.senderName : item.recipientName;
+    final leftLabel = isIncoming ? 'THEY OFFER' : 'YOU OFFER';
+    final rightLabel = isIncoming ? 'THEY WANT' : 'YOU WANT';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFE2E8F0),
-          width: 1.2,
-        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -402,30 +380,22 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header: Avatar, Name & Timestamp, Status
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar
               Container(
                 width: 48,
                 height: 48,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFFDBEAFE),
+                  color: Color(0xFFEEF2FF),
                 ),
                 child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF3B82F6),
-                    ),
-                    child: const Icon(
-                      Icons.person_rounded,
-                      color: Colors.white,
-                      size: 26,
+                  child: Text(
+                    partnerName.isNotEmpty ? partnerName[0].toUpperCase() : 'S',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF4F46E5),
                     ),
                   ),
                 ),
@@ -436,7 +406,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.name,
+                      partnerName,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -445,11 +415,11 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      item.timestamp,
+                      item.timeLabel,
                       style: const TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
                         color: Color(0xFF94A3B8),
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -459,132 +429,126 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
             ],
           ),
 
-          // Inner Swap Info Box
-          _buildSwapInfoBox(item),
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        leftLabel,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF94A3B8),
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.offeredSkill,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF141A28),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    '<>',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF94A3B8).withValues(alpha: 0.8),
+                      letterSpacing: -2,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        rightLabel,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF94A3B8),
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.wantedSkill,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4F46E5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
 
-          // Card Bottom Action
-          _buildCardBottomAction(item),
+          _buildCardBottomAction(item, isIncoming),
         ],
       ),
     );
   }
 
   Widget _buildStatusBadge(String status) {
+    Color bgColor;
     Color textColor;
-    switch (status.toLowerCase()) {
-      case 'pending':
-        textColor = const Color(0xFFEF4444); // Red/Coral
+    switch (status) {
+      case 'Pending':
+        bgColor = const Color(0xFFFEF3C7);
+        textColor = const Color(0xFFD97706);
         break;
-      case 'accepted':
-        textColor = const Color(0xFF10B981); // Green
+      case 'Accepted':
+        bgColor = const Color(0xFFDCFCE7);
+        textColor = const Color(0xFF15803D);
         break;
-      case 'completed':
-        textColor = const Color(0xFF475569); // Slate Dark
-        break;
-      case 'declined':
-        textColor = const Color(0xFF94A3B8); // Gray
+      case 'Completed':
+        bgColor = const Color(0xFFF1F5F9);
+        textColor = const Color(0xFF64748B);
         break;
       default:
-        textColor = const Color(0xFF64748B);
+        bgColor = const Color(0xFFFEE2E2);
+        textColor = const Color(0xFFDC2626);
+        break;
     }
 
-    return Text(
-      status,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
-    );
-  }
-
-  Widget _buildSwapInfoBox(RequestItem item) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        children: [
-          // Left Offer Skill
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.leftLabel,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF94A3B8),
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item.offerSkill,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF141A28),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Middle Swap Symbol (<>)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(
-              '<>',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF94A3B8).withValues(alpha: 0.8),
-                letterSpacing: -2,
-              ),
-            ),
-          ),
-
-          // Right Wanted Skill
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.rightLabel,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF94A3B8),
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item.wantSkill,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF4F46E5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: Text(
+        status,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor),
       ),
     );
   }
 
-  Widget _buildCardBottomAction(RequestItem item) {
-    if (item.status == 'Pending') {
+  Widget _buildCardBottomAction(SwapRequestModel item, bool isIncoming) {
+    if (item.status == 'Pending' && isIncoming) {
       return Row(
         children: [
-          // Accept Button
           Expanded(
             child: SizedBox(
               height: 44,
@@ -594,101 +558,90 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                   backgroundColor: const Color(0xFF4F46E5),
                   foregroundColor: Colors.white,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: const Text(
                   'Accept',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 12),
-          // View Details Button
           Expanded(
             child: SizedBox(
               height: 44,
               child: OutlinedButton(
-                onPressed: () {
-                  Navigator.push(
+                onPressed: () async {
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => IncomingRequestScreen(
-                        senderName: item.name,
-                        senderOffering: item.offerSkill,
-                        requestedSkill: item.wantSkill,
-                        personalNote: item.note ??
-                            "Greetings Alex! I've been following your UI/UX case studies and I'm really impressed by your approach to architecture. I'd love to swap some Stoic wisdom for some design feedback on my latest project. Looking forward to connecting!",
-                        timestamp: item.timestamp,
+                        swapRequest: item,
+                        senderName: item.senderName,
+                        senderOffering: item.offeredSkill,
+                        requestedSkill: item.wantedSkill,
+                        personalNote: item.personalNote,
+                        timestamp: item.timeLabel,
                       ),
                     ),
-                  ).then((result) {
-                    if (result == 'declined') {
-                      setState(() {
-                        item.status = 'Declined';
-                      });
-                    }
-                  });
+                  );
+                  _loadSwaps();
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF141A28),
                   backgroundColor: Colors.white,
-                  side: const BorderSide(
-                    color: Color(0xFFE2E8F0),
-                    width: 1.2,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  side: const BorderSide(color: Color(0xFFE2E8F0), width: 1.2),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: const Text(
                   'View Details',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
           ),
         ],
       );
+    } else if (item.status == 'Pending' && !isIncoming) {
+      return SizedBox(
+        width: double.infinity,
+        height: 44,
+        child: OutlinedButton(
+          onPressed: () => _handleCancelOutgoing(item),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFEF4444),
+            side: const BorderSide(color: Color(0xFFFECACA)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: const Text(
+            'Cancel Request',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
     } else if (item.status == 'Accepted') {
       return SizedBox(
         width: double.infinity,
         height: 44,
         child: ElevatedButton(
-          onPressed: () => _navigateToSchedule(item),
+          onPressed: () => _navigateToSchedule(item, isIncoming),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFEEF2FF),
             foregroundColor: const Color(0xFF4F46E5),
             elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: const Text(
             'Schedule Session',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ),
       );
     } else if (item.status == 'Completed') {
-      return Row(
-        children: const [
-          Icon(
-            Icons.check_circle_rounded,
-            color: Color(0xFF10B981),
-            size: 16,
-          ),
+      return const Row(
+        children: [
+          Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 16),
           SizedBox(width: 8),
           Text(
             'Exchange successful',
@@ -701,7 +654,6 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
         ],
       );
     } else {
-      // Declined or Cancelled
       return Text(
         'Request ${item.status.toLowerCase()}',
         style: const TextStyle(

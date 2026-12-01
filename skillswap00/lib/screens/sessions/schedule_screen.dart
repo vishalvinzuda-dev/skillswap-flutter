@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import 'session_details_screen.dart';
 import 'meeting_screen.dart';
 import '../mentors/find_mentor_screen.dart';
@@ -20,6 +21,7 @@ class ScheduleDayItem {
 }
 
 class ScheduleEventItem {
+  final SessionModel? rawSession;
   final String id;
   final String time;
   final String timeRange;
@@ -35,6 +37,7 @@ class ScheduleEventItem {
   final String status;
 
   const ScheduleEventItem({
+    this.rawSession,
     required this.id,
     required this.time,
     required this.timeRange,
@@ -106,151 +109,62 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     'SU',
   ];
 
-  late final List<ScheduleEventItem> _allEvents;
+  List<ScheduleEventItem> _allEvents = [];
 
   @override
   void initState() {
     super.initState();
-    // Default to September 14, 2024 to match Home screen's Branding Workshop session
-    _selectedDate = DateTime(2024, 9, 14);
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    AppState.instance.addListener(_onStateChanged);
+    _loadEvents(jumpToFirst: true);
+  }
 
-    _allEvents = [
-      ScheduleEventItem(
-        id: '1',
-        time: '10:00 AM',
-        timeRange: '10:00 AM - 11:30 AM',
-        title: 'UI Design Workshop',
-        subtitle: 'with Elena G.',
-        duration: '90 min',
-        location: 'Zoom',
-        isHighlightCard: true,
-        isBlueAvatar: false,
-        participantName: 'Elena G.',
-        participantRole: 'Senior UI/UX Designer',
-        date: DateTime(2024, 9, 12),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '2',
-        time: '10:00 AM',
-        timeRange: '10:00 AM - 11:30 AM',
-        title: 'Branding Workshop',
-        subtitle: 'with Sarah Jenkins',
-        duration: '90 min',
-        location: 'Zoom',
-        isHighlightCard: true,
-        isBlueAvatar: true,
-        participantName: 'Sarah Jenkins',
-        participantRole: 'Senior Brand & Visual Designer',
-        date: DateTime(2024, 9, 14),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '3',
-        time: '02:00 PM',
-        timeRange: '02:00 PM - 03:30 PM',
-        title: 'Advanced Python API Workshop',
-        subtitle: 'with David Kim',
-        duration: '90 min',
-        location: 'Google Meet',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'David Kim',
-        participantRole: 'Senior Python Engineer',
-        date: DateTime(2024, 9, 15),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '4',
-        time: '04:00 PM',
-        timeRange: '04:00 PM - 05:00 PM',
-        title: 'French Conversation Practice',
-        subtitle: 'with Marcus T.',
-        duration: '60 min',
-        location: 'Zoom',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'Marcus T.',
-        participantRole: 'Language Mentor',
-        date: DateTime(2024, 9, 15),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '5',
-        time: '11:30 AM',
-        timeRange: '11:30 AM - 12:30 PM',
-        title: 'UI/UX Wireframing & Feedback',
-        subtitle: 'with Marcus Sterling',
-        duration: '60 min',
-        location: 'Local Cafe',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'Marcus Sterling',
-        participantRole: 'Lead Visual Designer',
-        date: DateTime(2024, 9, 16),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '6',
-        time: '05:00 PM',
-        timeRange: '05:00 PM - 06:30 PM',
-        title: 'Guitar Practice & Theory',
-        subtitle: 'with James Wilson',
-        duration: '90 min',
-        location: 'Music Studio',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'James Wilson',
-        participantRole: 'Musician & Guitarist',
-        date: DateTime(2024, 9, 17),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '7',
-        time: '11:00 AM',
-        timeRange: '11:00 AM - 12:30 PM',
-        title: 'Mobile App Architecture',
-        subtitle: 'with Alex Rivera',
-        duration: '90 min',
-        location: 'Zoom',
-        isHighlightCard: true,
-        isBlueAvatar: true,
-        participantName: 'Alex Rivera',
-        participantRole: 'Lead Flutter Developer',
-        date: DateTime(2024, 9, 19),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '8',
-        time: '02:00 PM',
-        timeRange: '02:00 PM - 03:30 PM',
-        title: 'UI Design Mentorship & Portfolio Review',
-        subtitle: 'with Marcus Sterling',
-        duration: '90 min',
-        location: 'Google Meet',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'Marcus Sterling',
-        participantRole: 'Expert UI/UX Designer',
-        date: DateTime(2024, 9, 24),
-        status: 'Confirmed',
-      ),
-      ScheduleEventItem(
-        id: '9',
-        time: '04:00 PM',
-        timeRange: '04:00 PM - 05:30 PM',
-        title: 'Python Basics & Machine Learning',
-        subtitle: 'with Dr. Sophia Wang',
-        duration: '90 min',
-        location: 'Zoom',
-        isHighlightCard: false,
-        isBlueAvatar: false,
-        participantName: 'Dr. Sophia Wang',
-        participantRole: 'AI & Data Scientist',
-        date: DateTime(2024, 9, 28),
-        status: 'Confirmed',
-      ),
-    ];
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadEvents();
+  }
+
+  Future<void> _loadEvents({bool jumpToFirst = false}) async {
+    final uid = AppState.instance.currentUserId;
+    if (uid <= 0) return;
+    try {
+      final list = await AppState.instance.sessions.getSessions(userId: uid);
+      if (!mounted) return;
+      final active = list.where((s) => s.status != 'Cancelled').toList();
+      setState(() {
+        _allEvents = active.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final s = entry.value;
+          final partner = s.participantNameFor(uid);
+          final role = s.participantRoleFor(uid);
+          return ScheduleEventItem(
+            rawSession: s,
+            id: '${s.id}',
+            time: s.startTime,
+            timeRange: s.timeRange,
+            title: s.title,
+            subtitle: 'with $partner',
+            duration: s.durationLabel,
+            location: s.platform,
+            isHighlightCard: idx == 0,
+            isBlueAvatar: idx.isOdd,
+            participantName: partner,
+            participantRole: role,
+            date: s.sessionDate,
+            status: s.status,
+          );
+        }).toList();
+        if (jumpToFirst && _allEvents.isNotEmpty) {
+          _selectedDate = _allEvents.first.date;
+        }
+      });
+    } catch (_) {}
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
@@ -982,6 +896,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => MeetingScreen(
+                                    sessionId: event.rawSession?.id,
                                     title: event.title,
                                     participantName: event.participantName,
                                     participantRole: event.participantRole,
@@ -1026,6 +941,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => SessionDetailsScreen(
+                                  session: event.rawSession,
+                                  sessionId: event.rawSession?.id,
                                   title: event.title,
                                   status: event.status,
                                   dateMonth: _monthShort[event.date.month - 1],
@@ -1070,6 +987,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => RescheduleScreen(
+                                  session: event.rawSession,
+                                  sessionId: event.rawSession?.id,
                                   participantName: event.participantName,
                                   participantRole: event.participantRole,
                                 ),
@@ -1108,12 +1027,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 }
 
 class RescheduleScreen extends StatefulWidget {
+  final SessionModel? session;
+  final int? sessionId;
   final bool showBackButton;
   final String? participantName;
   final String? participantRole;
 
   const RescheduleScreen({
     super.key,
+    this.session,
+    this.sessionId,
     this.showBackButton = true,
     this.participantName,
     this.participantRole,
@@ -1127,60 +1050,62 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
   int _selectedDayIndex = 2;
   int _selectedSlotIndex = 0;
 
-  final List<ScheduleDayItem> _days = [
-    ScheduleDayItem(
-      dayName: 'MON',
-      dayNumber: '24',
-      date: DateTime(2024, 9, 24),
-    ),
-    ScheduleDayItem(
-      dayName: 'TUE',
-      dayNumber: '25',
-      date: DateTime(2024, 9, 25),
-    ),
-    ScheduleDayItem(
-      dayName: 'WED',
-      dayNumber: '26',
-      date: DateTime(2024, 9, 26),
-      isSelected: true,
-    ),
-    ScheduleDayItem(
-      dayName: 'THU',
-      dayNumber: '27',
-      date: DateTime(2024, 9, 27),
-    ),
-    ScheduleDayItem(
-      dayName: 'FRI',
-      dayNumber: '28',
-      date: DateTime(2024, 9, 28),
-    ),
-  ];
+  late final List<ScheduleDayItem> _days = List.generate(5, (i) {
+    final d = DateTime.now().add(Duration(days: i + 1));
+    const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    return ScheduleDayItem(
+      dayName: wd[d.weekday - 1],
+      dayNumber: '${d.day}',
+      date: DateTime(d.year, d.month, d.day),
+      isSelected: i == 2,
+    );
+  });
 
   final List<Map<String, String>> _availableSlots = [
     {
       'time': '10:00 AM',
+      'range': '10:00 AM - 11:00 AM',
       'duration': '60 min',
-      'platform': 'Zoom Call',
+      'minutes': '60',
+      'platform': 'Zoom',
       'label': 'Morning Session',
     },
     {
       'time': '02:30 PM',
+      'range': '02:30 PM - 03:15 PM',
       'duration': '45 min',
+      'minutes': '45',
       'platform': 'Google Meet',
       'label': 'Afternoon Session',
     },
     {
       'time': '05:00 PM',
+      'range': '05:00 PM - 06:30 PM',
       'duration': '90 min',
-      'platform': 'Zoom Call',
+      'minutes': '90',
+      'platform': 'Zoom',
       'label': 'Evening Deep Dive',
     },
   ];
 
-  void _confirmReschedule() {
+  Future<void> _confirmReschedule() async {
     final selectedDay = _days[_selectedDayIndex];
     final selectedSlot = _availableSlots[_selectedSlotIndex];
+    final id = widget.sessionId ?? widget.session?.id;
 
+    if (id != null) {
+      await AppState.instance.sessions.updateSession(
+        id: id,
+        sessionDate: selectedDay.date,
+        startTime: selectedSlot['time'],
+        timeRange: selectedSlot['range'],
+        durationMinutes: int.tryParse(selectedSlot['minutes'] ?? '60') ?? 60,
+        platform: selectedSlot['platform'],
+      );
+      AppState.instance.notifyDataChanged();
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(

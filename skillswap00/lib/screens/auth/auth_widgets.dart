@@ -29,6 +29,7 @@ Widget buildField(
   IconData? icon,
   bool isPassword = false,
   TextEditingController? controller,
+  TextInputType keyboardType = TextInputType.text,
 }) {
   return AppTextField(
     label: label,
@@ -36,9 +37,14 @@ Widget buildField(
     icon: icon,
     isPassword: isPassword,
     controller: controller,
+    keyboardType: keyboardType,
   );
 }
 
-Widget buildButton(String text, VoidCallback onPressed) {
-  return AppButton(text: text, onPressed: onPressed);
+Widget buildButton(
+  String text,
+  VoidCallback? onPressed, {
+  bool isLoading = false,
+}) {
+  return AppButton(text: text, onPressed: onPressed, isLoading: isLoading);
 }

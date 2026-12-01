@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import '../requests/send_request_screen.dart';
 
-class ExpertProfileScreen extends StatelessWidget {
+class ExpertProfileScreen extends StatefulWidget {
+  final AppUser? user;
+  final int? userId;
   final String name;
   final String role;
   final String location;
@@ -13,6 +16,8 @@ class ExpertProfileScreen extends StatelessWidget {
 
   const ExpertProfileScreen({
     super.key,
+    this.user,
+    this.userId,
     this.name = 'Sarah Jenkins',
     this.role = 'Senior UI Designer',
     this.location = 'San Francisco, CA',
@@ -33,13 +38,52 @@ class ExpertProfileScreen extends StatelessWidget {
   });
 
   @override
+  State<ExpertProfileScreen> createState() => _ExpertProfileScreenState();
+}
+
+class _ExpertProfileScreenState extends State<ExpertProfileScreen> {
+  AppUser? _resolvedUser;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolvedUser = widget.user;
+    if (_resolvedUser == null) {
+      _resolveUser();
+    }
+  }
+
+  Future<void> _resolveUser() async {
+    try {
+      if (widget.userId != null) {
+        final u = await AppState.instance.users.getUserById(widget.userId!);
+        if (mounted) setState(() => _resolvedUser = u);
+        return;
+      }
+      final matches = await AppState.instance.users.getUsers(query: widget.name);
+      if (mounted && matches.isNotEmpty) {
+        setState(() => _resolvedUser = matches.first);
+      }
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final u = _resolvedUser;
+    final displayName = u?.name ?? widget.name;
+    final displayLocation = (u?.location.isNotEmpty ?? false) ? u!.location : widget.location;
+    final displaySwaps = u?.swapsCount ?? widget.swapsCount;
+    final displaySkillsOffer = (u != null && u.skillsOffer.isNotEmpty) ? u.skillsOffer : widget.skillsOffer;
+    final displayWantToLearn = (u != null && u.skillsLearn.isNotEmpty) ? u.skillsLearn : widget.wantToLearn;
+    final displaySkillsCount = u != null
+        ? (u.skillsOffer.length + u.skillsLearn.length)
+        : widget.skillsCount;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Column(
           children: [
-            // Top App Bar
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
@@ -73,7 +117,6 @@ class ExpertProfileScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Share Button
                   GestureDetector(
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -94,7 +137,6 @@ class ExpertProfileScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // More Menu Button
                   PopupMenuButton<String>(
                     icon: const Icon(
                       Icons.more_vert_rounded,
@@ -103,6 +145,17 @@ class ExpertProfileScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
+                    onSelected: (value) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            value == 'report'
+                                ? 'Report submitted for review.'
+                                : 'User blocked.',
+                          ),
+                        ),
+                      );
+                    },
                     itemBuilder: (context) => [
                       const PopupMenuItem(
                         value: 'report',
@@ -124,8 +177,6 @@ class ExpertProfileScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 16),
-
-                    // Profile Avatar with Purple Ring and Lock/Badge
                     Center(
                       child: Stack(
                         alignment: Alignment.bottomRight,
@@ -145,7 +196,7 @@ class ExpertProfileScreen extends StatelessWidget {
                               child: CircleAvatar(
                                 backgroundColor: const Color(0xFFF1F5F9),
                                 child: Text(
-                                  name.isNotEmpty ? name[0] : 'S',
+                                  displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S',
                                   style: const TextStyle(
                                     fontSize: 38,
                                     fontWeight: FontWeight.w800,
@@ -155,7 +206,6 @@ class ExpertProfileScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          // Lock / Verified Icon Badge
                           Container(
                             padding: const EdgeInsets.all(5),
                             decoration: BoxDecoration(
@@ -167,7 +217,7 @@ class ExpertProfileScreen extends StatelessWidget {
                               ),
                             ),
                             child: const Icon(
-                              Icons.lock_rounded,
+                              Icons.verified_rounded,
                               color: Colors.white,
                               size: 13,
                             ),
@@ -178,9 +228,8 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 14),
 
-                    // Name
                     Text(
-                      name,
+                      displayName,
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -190,7 +239,6 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 4),
 
-                    // Location
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -201,7 +249,7 @@ class ExpertProfileScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          location,
+                          displayLocation.isEmpty ? 'Remote' : displayLocation,
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
@@ -213,7 +261,6 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 24),
 
-                    // Stats Card: 24 SWAPS | 12 SKILLS
                     Container(
                       margin: const EdgeInsets.symmetric(horizontal: 24),
                       padding: const EdgeInsets.symmetric(vertical: 18),
@@ -238,7 +285,7 @@ class ExpertProfileScreen extends StatelessWidget {
                             child: Column(
                               children: [
                                 Text(
-                                  '$swapsCount',
+                                  '$displaySwaps',
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
@@ -269,7 +316,7 @@ class ExpertProfileScreen extends StatelessWidget {
                             child: Column(
                               children: [
                                 Text(
-                                  '$skillsCount',
+                                  '$displaySkillsCount',
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
@@ -295,7 +342,6 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 32),
 
-                    // Section: Skills I Offer
                     _buildSectionHeader('Skills I Offer'),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -304,7 +350,7 @@ class ExpertProfileScreen extends StatelessWidget {
                         child: Wrap(
                           spacing: 10,
                           runSpacing: 10,
-                          children: skillsOffer
+                          children: displaySkillsOffer
                               .map((skill) => _buildOfferChip(skill))
                               .toList(),
                         ),
@@ -313,7 +359,6 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 28),
 
-                    // Section: Want to Learn
                     _buildSectionHeader('Want to Learn'),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -322,7 +367,7 @@ class ExpertProfileScreen extends StatelessWidget {
                         child: Wrap(
                           spacing: 10,
                           runSpacing: 10,
-                          children: wantToLearn
+                          children: displayWantToLearn
                               .map((skill) => _buildLearnChip(skill))
                               .toList(),
                         ),
@@ -331,7 +376,6 @@ class ExpertProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 36),
 
-                    // Request Swap / Connect Button
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Container(
@@ -347,8 +391,7 @@ class ExpertProfileScreen extends StatelessWidget {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF7555F6)
-                                  .withValues(alpha: 0.35),
+                              color: const Color(0xFF7555F6).withValues(alpha: 0.35),
                               blurRadius: 18,
                               offset: const Offset(0, 8),
                             ),
@@ -363,9 +406,10 @@ class ExpertProfileScreen extends StatelessWidget {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => SendRequestScreen(
-                                    recipientName: name,
-                                    offeringSkill: skillsOffer.isNotEmpty
-                                        ? skillsOffer.first
+                                    recipientId: u?.id,
+                                    recipientName: displayName,
+                                    offeringSkill: displaySkillsOffer.isNotEmpty
+                                        ? displaySkillsOffer.first
                                         : 'UI/UX Design',
                                   ),
                                 ),
@@ -445,11 +489,11 @@ class ExpertProfileScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: const Color(0xFFE2E8F0),
-          width: 1.5,
+          width: 1,
         ),
       ),
       child: Text(

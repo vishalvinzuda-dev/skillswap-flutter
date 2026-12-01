@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../common/widgets/illustrated_avatar.dart';
+import '../../data/data.dart';
 
 /// Interactive Live / Upcoming Meeting Screen matching the SkillSwap Video Call UI
 class MeetingScreen extends StatefulWidget {
+  final int? sessionId;
   final String title;
   final String participantName;
   final String participantRole;
@@ -12,6 +14,7 @@ class MeetingScreen extends StatefulWidget {
 
   const MeetingScreen({
     super.key,
+    this.sessionId,
     this.title = 'UI Design Mentorship',
     this.participantName = 'Marcus Sterling',
     this.participantRole = 'Expert UI/UX Designer',
@@ -55,6 +58,27 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 12 minutes and 45 seconds = 765 seconds
     _elapsedSeconds = 765;
     _startTimer();
+    if (widget.sessionId != null) {
+      _loadMessages();
+    }
+  }
+
+  Future<void> _loadMessages() async {
+    try {
+      final detail = await AppState.instance.sessions.getSessionDetails(widget.sessionId!);
+      final uid = AppState.instance.currentUserId;
+      if (mounted && detail.messages.isNotEmpty) {
+        setState(() {
+          _chatMessages
+            ..clear()
+            ..addAll(detail.messages.map((m) => {
+                  'sender': m.senderUserId == uid ? 'You' : m.senderName,
+                  'text': m.message,
+                  'time': m.timeLabel,
+                }));
+        });
+      }
+    } catch (_) {}
   }
 
   void _startTimer() {
@@ -943,17 +967,25 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: () {
-                          if (textController.text.trim().isNotEmpty) {
+                        onTap: () async {
+                          final msgText = textController.text.trim();
+                          if (msgText.isNotEmpty) {
                             setState(() {
                               _chatMessages.add({
                                 'sender': 'You',
-                                'text': textController.text.trim(),
+                                'text': msgText,
                                 'time': 'Just now',
                               });
                             });
                             setChatState(() {});
                             textController.clear();
+                            if (widget.sessionId != null && AppState.instance.currentUserId > 0) {
+                              await AppState.instance.sessions.sendSessionMessage(
+                                sessionId: widget.sessionId!,
+                                senderUserId: AppState.instance.currentUserId,
+                                message: msgText,
+                              );
+                            }
                           }
                         },
                         child: Container(

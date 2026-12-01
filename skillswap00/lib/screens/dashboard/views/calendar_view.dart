@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../data/data.dart';
 import '../../sessions/session_details_screen.dart';
 import '../../profile/edit_profile_screen.dart';
 
 class CalendarSessionItem {
+  final SessionModel? rawSession;
   final String id;
   final DateTime date;
   final String title;
@@ -15,6 +17,7 @@ class CalendarSessionItem {
   final Color highlightColor;
 
   const CalendarSessionItem({
+    this.rawSession,
     required this.id,
     required this.date,
     required this.title,
@@ -91,102 +94,60 @@ class _CalendarViewState extends State<CalendarView> {
   late DateTime _currentMonth;
   late DateTime _selectedDate;
   bool _showAllSessions = false;
-
-  late final List<CalendarSessionItem> _sessions;
+  bool _isLoading = true;
+  List<CalendarSessionItem> _sessions = [];
 
   @override
   void initState() {
     super.initState();
-    // Default to September 2024 to match app initial design state
-    _currentMonth = DateTime(2024, 9, 1);
-    _selectedDate = DateTime(2024, 9, 12);
+    final now = DateTime.now();
+    _currentMonth = DateTime(now.year, now.month, 1);
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    AppState.instance.addListener(_onStateChanged);
+    _loadSessions();
+  }
 
-    _sessions = [
-      CalendarSessionItem(
-        id: '1',
-        date: DateTime(2024, 9, 12),
-        title: 'UI Design\nWorkshop',
-        time: '10:00 AM',
-        timeRange: '10:00 - 11:30 AM',
-        durationText: '(90 min)',
-        mentor: 'Elena G.',
-        mentorRole: 'Senior UI/UX Designer',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFF7555F6),
-      ),
-      CalendarSessionItem(
-        id: '2',
-        date: DateTime(2024, 9, 15),
-        title: 'French\nConversation',
-        time: '02:30 PM',
-        timeRange: '14:30 - 15:30',
-        durationText: '(60 min)',
-        mentor: 'Marcus T.',
-        mentorRole: 'Language Mentor',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFFE2E8F0),
-      ),
-      CalendarSessionItem(
-        id: '3',
-        date: DateTime(2024, 9, 19),
-        title: 'Mobile App\nArchitecture',
-        time: '11:00 AM',
-        timeRange: '11:00 - 12:30 PM',
-        durationText: '(90 min)',
-        mentor: 'Alex Rivera',
-        mentorRole: 'Lead Flutter Developer',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFF10B981),
-      ),
-      CalendarSessionItem(
-        id: '4',
-        date: DateTime(2024, 9, 24),
-        title: 'UI Design Mentorship &\nPortfolio Review',
-        time: '02:00 PM',
-        timeRange: '14:00 - 15:30',
-        durationText: '(90 min)',
-        mentor: 'Marcus Sterling',
-        mentorRole: 'Expert UI/UX Designer',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFF7C3AED),
-      ),
-      CalendarSessionItem(
-        id: '5',
-        date: DateTime(2024, 9, 28),
-        title: 'Python Basics &\nMachine Learning',
-        time: '04:00 PM',
-        timeRange: '16:00 - 17:30',
-        durationText: '(90 min)',
-        mentor: 'Dr. Sophia Wang',
-        mentorRole: 'AI & Data Scientist',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFFF59E0B),
-      ),
-      CalendarSessionItem(
-        id: '6',
-        date: DateTime(2024, 10, 5),
-        title: 'Design Systems in Figma',
-        time: '01:00 PM',
-        timeRange: '13:00 - 14:00',
-        durationText: '(60 min)',
-        mentor: 'Sarah Jenkins',
-        mentorRole: 'Product Designer',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFF38BDF8),
-      ),
-      CalendarSessionItem(
-        id: '7',
-        date: DateTime(2024, 10, 18),
-        title: 'Flutter Animations Deep Dive',
-        time: '03:30 PM',
-        timeRange: '15:30 - 17:00',
-        durationText: '(90 min)',
-        mentor: 'Elena G.',
-        mentorRole: 'Senior UI/UX Designer',
-        status: 'Confirmed',
-        highlightColor: const Color(0xFF7555F6),
-      ),
-    ];
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) _loadSessions();
+  }
+
+  Future<void> _loadSessions() async {
+    final uid = AppState.instance.currentUserId;
+    if (uid <= 0) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+    try {
+      final list = await AppState.instance.sessions.getSessions(userId: uid);
+      if (!mounted) return;
+      setState(() {
+        _sessions = list
+            .where((s) => s.status != 'Cancelled')
+            .map((s) => CalendarSessionItem(
+                  rawSession: s,
+                  id: '${s.id}',
+                  date: s.sessionDate,
+                  title: s.title,
+                  time: s.startTime,
+                  timeRange: s.timeRange,
+                  durationText: s.durationText,
+                  mentor: s.participantNameFor(uid),
+                  mentorRole: s.participantRoleFor(uid),
+                  status: s.status,
+                  highlightColor: s.highlightColor,
+                ))
+            .toList();
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
@@ -447,7 +408,12 @@ class _CalendarViewState extends State<CalendarView> {
             const SizedBox(height: 16),
 
             // Sessions List or Empty State
-            if (visibleSessions.isEmpty)
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (visibleSessions.isEmpty)
               _buildEmptySessionState()
             else
               ...visibleSessions.map((session) => _buildSessionCard(session)),
@@ -671,6 +637,8 @@ class _CalendarViewState extends State<CalendarView> {
           context,
           MaterialPageRoute(
             builder: (_) => SessionDetailsScreen(
+              session: session.rawSession,
+              sessionId: session.rawSession?.id,
               title: session.title.replaceAll('\n', ' '),
               status: session.status,
               dateMonth: session.month,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import 'admin_widgets.dart';
 import '../auth/login_screen.dart';
 import '../profile/edit_profile_screen.dart';
@@ -13,7 +14,20 @@ class AdminSettingsView extends StatefulWidget {
 }
 
 class _AdminSettingsViewState extends State<AdminSettingsView> {
-  String _adminEmail = 'john@skillswap.com';
+  String _adminEmail = AppState.instance.currentUser?.email ?? 'john@skillswap.com';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await AppState.instance.admin.getSettings();
+      if (mounted) setState(() => _adminEmail = settings.adminEmail);
+    } catch (_) {}
+  }
 
   void _showEditEmailDialog() {
     final emailController = TextEditingController(text: _adminEmail);
@@ -97,17 +111,21 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final newEmail = emailController.text.trim();
                     if (newEmail.isNotEmpty && newEmail.contains('@')) {
-                      setState(() => _adminEmail = newEmail);
+                      await AppState.instance.admin.updateSettings({'admin_email': newEmail});
+                      if (mounted) setState(() => _adminEmail = newEmail);
+                      if (!ctx.mounted) return;
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Email address updated successfully'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
-                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Email address updated successfully'),
+                            backgroundColor: Color(0xFF10B981),
+                          ),
+                        );
+                      }
                     }
                   },
                   style: ElevatedButton.styleFrom(
@@ -275,15 +293,33 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     if (newPw.text.length >= 6 && newPw.text == confirmPw.text) {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Password updated successfully'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
-                      );
+                      try {
+                        await AppState.instance.auth.changePassword(
+                          userId: AppState.instance.currentUserId > 0
+                              ? AppState.instance.currentUserId
+                              : 1,
+                          currentPassword: currentPw.text,
+                          newPassword: newPw.text,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Password updated successfully'),
+                              backgroundColor: Color(0xFF10B981),
+                            ),
+                          );
+                        }
+                      } on ApiException catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+                          );
+                        }
+                      }
                     }
                   },
                   style: ElevatedButton.styleFrom(
@@ -543,6 +579,7 @@ class _AdminSettingsViewState extends State<AdminSettingsView> {
           ),
           ElevatedButton(
             onPressed: () {
+              AppState.instance.logout();
               Navigator.pop(ctx);
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),

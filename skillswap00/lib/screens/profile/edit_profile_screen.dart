@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/data.dart';
 import '../auth/login_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -13,7 +14,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _bioController;
   late final TextEditingController _locationController;
 
-  final List<String> _skillsToLearn = ['French', 'Guitar'];
+  late final List<String> _skillsToLearn;
+  late final List<String> _skillsToOffer;
   Color _avatarColor = const Color(0xFF38BDF8);
   bool _isSaving = false;
 
@@ -29,12 +31,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: 'Sarah Jenkins');
+    final user = AppState.instance.currentUser;
+    _nameController = TextEditingController(text: user?.name ?? 'Sarah Jenkins');
     _bioController = TextEditingController(
-      text:
+      text: user?.bio ??
           'UI/UX Designer with a passion for clean interfaces and user-centric designs.',
     );
-    _locationController = TextEditingController(text: 'San Francisco, CA');
+    _locationController = TextEditingController(text: user?.location ?? 'San Francisco, CA');
+    _skillsToLearn = List<String>.from(user?.skillsLearn ?? ['French', 'Guitar']);
+    _skillsToOffer = List<String>.from(user?.skillsOffer ?? ['UI Design', 'Figma']);
+    if (user != null) {
+      _avatarColor = user.avatarColor;
+    }
   }
 
   @override
@@ -82,6 +90,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
           ElevatedButton(
             onPressed: () {
+              AppState.instance.logout();
               Navigator.pop(ctx);
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -317,7 +326,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  void _showAddSkillDialog() {
+  void _showAddSkillDialog({bool isOffer = false}) {
+    final targetList = isOffer ? _skillsToOffer : _skillsToLearn;
     final skillController = TextEditingController();
     final suggestions = [
       'Python',
@@ -326,7 +336,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       'Public Speaking',
       'Piano',
       'Photography',
-    ].where((s) => !_skillsToLearn.contains(s)).toList();
+      'UI Design',
+      'Flutter',
+    ].where((s) => !targetList.contains(s)).toList();
 
     showDialog(
       context: context,
@@ -337,9 +349,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
-            title: const Text(
-              'Add Skill to Learn',
-              style: TextStyle(
+            title: Text(
+              isOffer ? 'Add Skill to Offer' : 'Add Skill to Learn',
+              style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Color(0xFF141A28),
                 fontSize: 18,
@@ -439,9 +451,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ElevatedButton(
                 onPressed: () {
                   final text = skillController.text.trim();
-                  if (text.isNotEmpty && !_skillsToLearn.contains(text)) {
+                  if (text.isNotEmpty && !targetList.contains(text)) {
                     setState(() {
-                      _skillsToLearn.add(text);
+                      targetList.add(text);
                     });
                   }
                   Navigator.pop(dialogCtx);
@@ -466,9 +478,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  void _removeSkill(String skill) {
+  void _removeSkill(String skill, {bool isOffer = false}) {
+    final targetList = isOffer ? _skillsToOffer : _skillsToLearn;
     setState(() {
-      _skillsToLearn.remove(skill);
+      targetList.remove(skill);
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -482,7 +495,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           textColor: Colors.white,
           onPressed: () {
             setState(() {
-              _skillsToLearn.add(skill);
+              targetList.add(skill);
             });
           },
         ),
@@ -490,7 +503,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
     if (_nameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -506,8 +519,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
 
     setState(() => _isSaving = true);
+    try {
+      final uid = AppState.instance.currentUserId;
+      if (uid > 0) {
+        final updated = await AppState.instance.users.updateUser(
+          id: uid,
+          name: _nameController.text.trim(),
+          bio: _bioController.text.trim(),
+          location: _locationController.text.trim(),
+          avatarColorHex: DataVisualMapper.toHexColor(_avatarColor),
+          skillsOffer: _skillsToOffer,
+          skillsLearn: _skillsToLearn,
+        );
+        AppState.instance.setCurrentUser(updated);
+      }
 
-    Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted) return;
       setState(() => _isSaving = false);
 
@@ -536,8 +562,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'bio': _bioController.text.trim(),
         'location': _locationController.text.trim(),
         'skills': _skillsToLearn,
+        'skills_offer': _skillsToOffer,
       });
-    });
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
   }
 
   @override
@@ -702,109 +736,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
               const SizedBox(height: 28),
 
-              // Want to Learn Header with Add Skill Button
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 8,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Want to Learn',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF141A28),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: _showAddSkillDialog,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7555F6).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.add_rounded,
-                              color: Color(0xFF7555F6),
-                              size: 18,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Add',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF7555F6),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              // Skills I Offer Header with Add Skill Button
+              _buildSkillsSection(
+                title: 'Skills I Offer',
+                skills: _skillsToOffer,
+                emptyLabel: 'Tap to add skills you can teach',
+                isOffer: true,
               ),
 
-              // Skills Chips List
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _skillsToLearn.isEmpty
-                      ? GestureDetector(
-                          onTap: _showAddSkillDialog,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                                style: BorderStyle.solid,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.add_circle_outline,
-                                  color: Color(0xFF94A3B8),
-                                  size: 18,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Tap to add skills you want to learn',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 10,
-                          children: _skillsToLearn.map((skill) {
-                            return _buildSkillChip(skill);
-                          }).toList(),
-                        ),
-                ),
+              const SizedBox(height: 20),
+
+              // Want to Learn Header with Add Skill Button
+              _buildSkillsSection(
+                title: 'Want to Learn',
+                skills: _skillsToLearn,
+                emptyLabel: 'Tap to add skills you want to learn',
+                isOffer: false,
               ),
 
               const SizedBox(height: 36),
@@ -942,28 +889,126 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _buildSkillChip(String label) {
+  Widget _buildSkillsSection({
+    required String title,
+    required List<String> skills,
+    required String emptyLabel,
+    required bool isOffer,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF141A28),
+                ),
+              ),
+              InkWell(
+                onTap: () => _showAddSkillDialog(isOffer: isOffer),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7555F6).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_rounded, color: Color(0xFF7555F6), size: 18),
+                      SizedBox(width: 4),
+                      Text(
+                        'Add',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF7555F6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: skills.isEmpty
+                ? GestureDetector(
+                    onTap: () => _showAddSkillDialog(isOffer: isOffer),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.add_circle_outline, color: Color(0xFF94A3B8), size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            emptyLabel,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 10,
+                    children: skills
+                        .map((skill) => _buildSkillChip(skill, isOffer: isOffer))
+                        .toList(),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSkillChip(String label, {bool isOffer = false}) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isOffer
+            ? const Color(0xFF7555F6).withValues(alpha: 0.08)
+            : Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
+        border: Border.all(
+          color: isOffer
+              ? const Color(0xFF7555F6).withValues(alpha: 0.25)
+              : const Color(0xFFF1F5F9),
+          width: 1.5,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF141A28),
+              color: isOffer ? const Color(0xFF7555F6) : const Color(0xFF141A28),
             ),
           ),
           const SizedBox(width: 4),
           GestureDetector(
-            onTap: () => _removeSkill(label),
+            onTap: () => _removeSkill(label, isOffer: isOffer),
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: const BoxDecoration(
