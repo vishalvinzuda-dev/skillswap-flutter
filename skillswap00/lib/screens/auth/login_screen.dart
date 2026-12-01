@@ -41,7 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
           if (settings.maintenanceMode) {
             final users = await AppState.instance.users.getUsers(query: email);
             final isAdminUser = users.any(
-              (u) => u.email.trim().toLowerCase() == email.toLowerCase() && u.isAdmin,
+              (u) =>
+                  u.email.trim().toLowerCase() == email.toLowerCase() &&
+                  u.isAdmin,
             );
             if (!isAdminUser) {
               throw Exception(
@@ -62,9 +64,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final target = (asAdmin || user.isAdmin)
           ? const AdminPanelScreen()
           : const SkillSwapDashboard();
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => target),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => target));
     } catch (e) {
       if (mounted) {
         _showError(e.toString().replaceFirst('Exception: ', ''));
@@ -97,9 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight,
-                ),
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
                 child: IntrinsicHeight(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,7 +118,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 8),
                       const Text(
                         'Sign in to continue your learning\njourney.',
-                        style: TextStyle(fontSize: 14, color: Color(0xFF737A8C)),
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF737A8C),
+                        ),
                       ),
                       const SizedBox(height: 20),
                       Wrap(
@@ -127,15 +130,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           _DemoPill(
                             label: 'Sarah (Mentor)',
-                            onTap: () => _fillDemo('sarah.j@uxdesign.com', '123456'),
-                          ),
-                          _DemoPill(
-                            label: 'Alex (Learner)',
-                            onTap: () => _fillDemo('alex.j@example.com', '123456'),
+                            onTap: () =>
+                                _fillDemo('sarah.j@uxdesign.com', '123456'),
                           ),
                           _DemoPill(
                             label: 'Admin',
-                            onTap: () => _fillDemo('john@skillswap.com', 'admin123'),
+                            onTap: () =>
+                                _fillDemo('john@skillswap.com', 'admin123'),
                           ),
                         ],
                       ),
@@ -192,7 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _isLoading
                               ? null
                               : () async {
-                                  if (_emailController.text.trim() != 'john@skillswap.com' ||
+                                  if (_emailController.text.trim() !=
+                                          'john@skillswap.com' ||
                                       _passwordController.text == '123456' ||
                                       _passwordController.text.isEmpty) {
                                     _fillDemo('john@skillswap.com', 'admin123');
@@ -224,36 +226,38 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text(
-                            "Don't have an account? ",
-                            style: TextStyle(
-                              color: Color(0xFF8C8D9E),
-                              fontSize: 13,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const SignUpScreen(),
-                                ),
-                              );
-                            },
-                            child: const Text(
-                              "Sign Up",
+                      Center(
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Text(
+                              "Don't have an account? ",
                               style: TextStyle(
-                                color: Color(0xFF7555F6),
-                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF8C8D9E),
                                 fontSize: 13,
                               ),
                             ),
-                          ),
-                        ],
+                            GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const SignUpScreen(),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                "Sign Up",
+                                style: TextStyle(
+                                  color: Color(0xFF7555F6),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 24),
                     ],

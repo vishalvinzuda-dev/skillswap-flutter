@@ -174,7 +174,7 @@ class _TopCategoriesScreenState extends State<TopCategoriesScreen> {
                         crossAxisCount: 2,
                         crossAxisSpacing: 14,
                         mainAxisSpacing: 14,
-                        childAspectRatio: 1.05,
+                        childAspectRatio: 0.95,
                       ),
                       itemCount: filteredCategories.length,
                       itemBuilder: (context, index) {
@@ -205,7 +205,7 @@ class _TopCategoriesScreenState extends State<TopCategoriesScreen> {
         );
       },
       child: Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(22),
@@ -223,10 +223,11 @@ class _TopCategoriesScreenState extends State<TopCategoriesScreen> {
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 50,
+              height: 50,
               decoration: BoxDecoration(
                 color: item.color.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(16),
@@ -234,14 +235,15 @@ class _TopCategoriesScreenState extends State<TopCategoriesScreen> {
               child: Icon(
                 item.icon,
                 color: item.color,
-                size: 26,
+                size: 24,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               item.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -251,6 +253,9 @@ class _TopCategoriesScreenState extends State<TopCategoriesScreen> {
             const SizedBox(height: 4),
             Text(
               item.skillsCountLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
