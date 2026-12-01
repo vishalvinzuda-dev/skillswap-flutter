@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/data.dart';
+import '../sessions/arrange_session_screen.dart';
 import '../sessions/session_details_screen.dart';
 
 class IncomingRequestScreen extends StatefulWidget {
@@ -53,7 +54,7 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
   Future<void> _handleAccept() async {
     setState(() => _isProcessing = true);
     try {
-      SessionModel? createdSession;
+      SessionModel? existingSession;
       final swap = widget.swapRequest;
       if (swap != null) {
         await AppState.instance.swaps.updateSwap(id: swap.id, status: 'Accepted');
@@ -61,22 +62,11 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
           userId: swap.recipientId,
         );
         for (final s in existingSessions) {
-          if (s.swapRequestId == swap.id) {
-            createdSession = s;
+          if (s.swapRequestId == swap.id && s.status != 'Cancelled') {
+            existingSession = s;
             break;
           }
         }
-        createdSession ??= await AppState.instance.sessions.createSession(
-          swapRequestId: swap.id,
-          hostUserId: swap.recipientId,
-          guestUserId: swap.senderId,
-          title: '${swap.wantedSkill} & ${swap.offeredSkill} Swap',
-          sessionDate: DateTime.now().add(const Duration(days: 3)),
-          startTime: '10:00 AM',
-          timeRange: '10:00 AM - 11:30 AM',
-          durationMinutes: 90,
-          platform: 'Zoom',
-        );
         AppState.instance.notifyDataChanged();
       }
       if (!mounted) return;
@@ -88,7 +78,7 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Accepted swap request from ${widget.senderName}!',
+                  'Accepted swap request from ${widget.senderName}! Arrange your session.',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -99,18 +89,29 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SessionDetailsScreen(
-            session: createdSession,
-            sessionId: createdSession?.id,
-            participantName: widget.senderName,
-            title: createdSession?.title ??
-                '${widget.requestedSkill} & ${widget.senderOffering} Swap',
+      if (existingSession != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SessionDetailsScreen(
+              session: existingSession,
+              sessionId: existingSession!.id,
+              participantName: widget.senderName,
+              title: existingSession.title,
+            ),
           ),
-        ),
-      );
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ArrangeSessionScreen(
+              swapRequest: swap,
+              initialPartner: _senderUser,
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);

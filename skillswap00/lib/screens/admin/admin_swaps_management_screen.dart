@@ -176,7 +176,7 @@ class _AdminSwapsManagementScreenState extends State<AdminSwapsManagementScreen>
     final dateCtrl = TextEditingController(
       text: DateTime.now().add(const Duration(days: 2)).toIso8601String().split('T').first,
     );
-    String platform = 'Zoom';
+    String platform = 'Jitsi Meet';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -254,7 +254,7 @@ class _AdminSwapsManagementScreenState extends State<AdminSwapsManagementScreen>
                     labelText: 'Platform',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: const ['Zoom', 'Google Meet', 'In Person']
+                  items: const ['Jitsi Meet', 'Zoom', 'Google Meet', 'In Person']
                       .map((p) => DropdownMenuItem(value: p, child: Text(p)))
                       .toList(),
                   onChanged: (v) {

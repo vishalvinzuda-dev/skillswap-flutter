@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/data.dart';
+import '../../sessions/arrange_session_screen.dart';
 import '../../sessions/session_details_screen.dart';
 import '../../profile/edit_profile_screen.dart';
 
@@ -166,6 +167,7 @@ class _CalendarViewState extends State<CalendarView> {
     }
 
     final upcomingFromSelected = _sessions.where((s) {
+      if (s.status == 'Completed' || s.status == 'Cancelled') return false;
       final sessionDay = DateTime(s.date.year, s.date.month, s.date.day);
       final selectedDay = DateTime(
         _selectedDate.year,
@@ -182,7 +184,10 @@ class _CalendarViewState extends State<CalendarView> {
     }
 
     final onDay = _sessions
-        .where((s) => _isSameDay(s.date, _selectedDate))
+        .where((s) =>
+            s.status != 'Completed' &&
+            s.status != 'Cancelled' &&
+            _isSameDay(s.date, _selectedDate))
         .toList();
     if (onDay.isNotEmpty) {
       return onDay;
@@ -596,30 +601,74 @@ class _CalendarViewState extends State<CalendarView> {
               style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
             ),
             const SizedBox(height: 14),
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _showAllSessions = true;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF7555F6).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  'View All Sessions',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF7555F6),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    final saved = await Navigator.push<SessionModel>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ArrangeSessionScreen(
+                          initialDate: _selectedDate,
+                          navigateToDetailsOnSave: false,
+                        ),
+                      ),
+                    );
+                    if (saved != null && mounted) {
+                      setState(() {
+                        _selectedDate = saved.sessionDate;
+                      });
+                      _loadSessions();
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF7555F6),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Arrange Session',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _showAllSessions = true;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF7555F6).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'View All Sessions',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF7555F6),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -709,13 +758,42 @@ class _CalendarViewState extends State<CalendarView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      session.title,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF141A28),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            session.title,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF141A28),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: session.status == 'Completed'
+                                ? const Color(0xFFEEF2FF)
+                                : const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            session.status,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: session.status == 'Completed'
+                                  ? const Color(0xFF4F46E5)
+                                  : const Color(0xFF10B981),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Row(

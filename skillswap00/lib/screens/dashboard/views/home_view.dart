@@ -439,6 +439,7 @@ class _HomeViewState extends State<HomeView> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => MeetingScreen(
+                                  session: s,
                                   sessionId: s.id,
                                   title: s.title,
                                   participantName: partnerName,

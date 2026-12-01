@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/data.dart';
+import '../sessions/arrange_session_screen.dart';
+import '../sessions/schedule_screen.dart';
 import '../sessions/session_details_screen.dart';
 import 'incoming_request_screen.dart';
 import 'send_request_screen.dart';
@@ -21,6 +23,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   bool _isLoading = true;
   List<SwapRequestModel> _incomingRequests = [];
   List<SwapRequestModel> _outgoingRequests = [];
+  Map<int, SessionModel> _sessionsBySwapId = {};
 
   @override
   void initState() {
@@ -51,11 +54,19 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
       final results = await Future.wait([
         AppState.instance.swaps.getSwaps(userId: uid, direction: 'incoming'),
         AppState.instance.swaps.getSwaps(userId: uid, direction: 'outgoing'),
+        AppState.instance.sessions.getSessions(userId: uid),
       ]);
       if (!mounted) return;
+      final sessionMap = <int, SessionModel>{};
+      for (final s in results[2] as List<SessionModel>) {
+        if (s.swapRequestId != null && s.status != 'Cancelled') {
+          sessionMap[s.swapRequestId!] = s;
+        }
+      }
       setState(() {
-        _incomingRequests = results[0];
-        _outgoingRequests = results[1];
+        _incomingRequests = results[0] as List<SwapRequestModel>;
+        _outgoingRequests = results[1] as List<SwapRequestModel>;
+        _sessionsBySwapId = sessionMap;
         _isLoading = false;
       });
     } catch (_) {
@@ -97,48 +108,50 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
     }
   }
 
-  Future<void> _navigateToSchedule(SwapRequestModel item, bool isIncoming) async {
+  Future<void> _navigateToSchedule(
+    SwapRequestModel item,
+    bool isIncoming, {
+    SessionModel? existingSession,
+    bool openDetailsOnly = false,
+  }) async {
     final uid = AppState.instance.currentUserId;
+    final linked = existingSession ?? _sessionsBySwapId[item.id];
     final partnerName = isIncoming ? item.senderName : item.recipientName;
     final partnerRole = isIncoming ? item.senderTitle : item.recipientTitle;
-    final title = '${item.offeredSkill} & ${item.wantedSkill} Swap';
 
-    // Check if session already exists for this swap
-    final existingSessions = await AppState.instance.sessions.getSessions(userId: uid);
-    SessionModel? linked;
-    for (final s in existingSessions) {
-      if (s.swapRequestId == item.id) {
-        linked = s;
-        break;
-      }
+    if (openDetailsOnly && linked != null) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SessionDetailsScreen(
+            session: linked,
+            sessionId: linked.id,
+            title: linked.title,
+            status: linked.status,
+            dateMonth: linked.dateMonthShort,
+            dateDay: linked.dateDayText,
+            dateYearText: linked.dateYearText,
+            timeRange: linked.timeRange,
+            durationText: linked.durationText,
+            participantName: uid > 0 ? linked.participantNameFor(uid) : partnerName,
+            participantRole: uid > 0 ? linked.participantRoleFor(uid) : partnerRole,
+          ),
+        ),
+      );
+      _loadSwaps();
+      return;
     }
 
-    linked ??= await AppState.instance.sessions.createSession(
-      swapRequestId: item.id,
-      hostUserId: uid,
-      guestUserId: isIncoming ? item.senderId : item.recipientId,
-      title: title,
-      sessionDate: DateTime.now().add(const Duration(days: 2)),
-      startTime: '10:00 AM',
-      timeRange: '10:00 AM - 11:30 AM',
-      durationMinutes: 90,
-      platform: 'Zoom',
-    );
-    AppState.instance.notifyDataChanged();
-
-    if (!mounted) return;
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SessionDetailsScreen(
-          session: linked,
-          sessionId: linked?.id,
-          participantName: partnerName,
-          participantRole: partnerRole,
-          title: title,
+        builder: (_) => ArrangeSessionScreen(
+          swapRequest: item,
+          existingSession: linked,
         ),
       ),
     );
+    _loadSwaps();
   }
 
   @override
@@ -184,7 +197,30 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 44),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ScheduleScreen(showBackButton: true),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFF5F3FF),
+                        border: Border.all(color: const Color(0xFFEDE9FE), width: 1.5),
+                      ),
+                      child: const Icon(
+                        Icons.calendar_month_rounded,
+                        color: Color(0xFF7555F6),
+                        size: 20,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -621,20 +657,111 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
         ),
       );
     } else if (item.status == 'Accepted') {
+      final linked = _sessionsBySwapId[item.id];
+      if (linked != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.event_available_rounded,
+                    color: Color(0xFF059669),
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Scheduled: ${linked.dateMonthShort} ${linked.dateDayText} • ${linked.startTime} (${linked.platform})',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF059669),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: ElevatedButton(
+                      onPressed: () => _navigateToSchedule(
+                        item,
+                        isIncoming,
+                        existingSession: linked,
+                        openDetailsOnly: true,
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'View Session',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton(
+                      onPressed: () => _navigateToSchedule(
+                        item,
+                        isIncoming,
+                        existingSession: linked,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF4F46E5),
+                        side: const BorderSide(color: Color(0xFFE0E7FF)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Reschedule',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      }
       return SizedBox(
         width: double.infinity,
         height: 44,
-        child: ElevatedButton(
+        child: ElevatedButton.icon(
           onPressed: () => _navigateToSchedule(item, isIncoming),
+          icon: const Icon(Icons.calendar_today_rounded, size: 16),
+          label: const Text(
+            'Arrange & Schedule Session',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFEEF2FF),
             foregroundColor: const Color(0xFF4F46E5),
             elevation: 0,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          child: const Text(
-            'Schedule Session',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ),
       );

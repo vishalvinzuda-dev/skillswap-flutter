@@ -109,6 +109,12 @@ class SessionModel {
   final String status;
   final String highlightColorHex;
   final String notes;
+  final String meetingRoom;
+  final String meetingUrl;
+  final String callStatus;
+  final String callStartedAt;
+  final String callEndedAt;
+  final Map<String, Map<String, dynamic>> activeParticipants;
   final List<SessionMessageModel> messages;
 
   const SessionModel({
@@ -130,12 +136,26 @@ class SessionModel {
     required this.status,
     required this.highlightColorHex,
     required this.notes,
+    this.meetingRoom = '',
+    this.meetingUrl = '',
+    this.callStatus = 'Idle',
+    this.callStartedAt = '',
+    this.callEndedAt = '',
+    this.activeParticipants = const {},
     this.messages = const [],
   });
 
   Color get highlightColor => DataVisualMapper.parseHexColor(highlightColorHex);
   String get durationText => '($durationMinutes min)';
   String get durationLabel => '$durationMinutes min';
+
+  String get effectiveMeetingRoom =>
+      meetingRoom.isNotEmpty ? meetingRoom : 'skillswap-session-${id > 0 ? id : 'live'}';
+
+  String get effectiveMeetingUrl =>
+      meetingUrl.isNotEmpty ? meetingUrl : 'https://meet.jit.si/$effectiveMeetingRoom';
+
+  bool get isCallLive => callStatus.toLowerCase() == 'live';
 
   String participantNameFor(int currentUserId) {
     if (currentUserId == hostUserId) return guestName;
@@ -162,8 +182,21 @@ class SessionModel {
   factory SessionModel.fromMap(Map<String, dynamic> map) {
     final parsedDate = DateTime.tryParse((map['session_date'] ?? '').toString()) ?? DateTime.now();
     final rawMsgs = map['messages'] as List?;
+    final id = (map['id'] as num?)?.toInt() ?? 0;
+    final room = (map['meeting_room'] ?? '').toString().trim();
+    final effectiveRoom = room.isNotEmpty ? room : 'skillswap-session-${id > 0 ? id : 'live'}';
+    final url = (map['meeting_url'] ?? '').toString().trim();
+    final rawParticipants = map['participants'];
+    final parsedParticipants = <String, Map<String, dynamic>>{};
+    if (rawParticipants is Map) {
+      rawParticipants.forEach((key, value) {
+        if (value is Map) {
+          parsedParticipants[key.toString()] = Map<String, dynamic>.from(value);
+        }
+      });
+    }
     return SessionModel(
-      id: (map['id'] as num?)?.toInt() ?? 0,
+      id: id,
       uid: (map['uid'] ?? '').toString(),
       swapRequestId: (map['swap_request_id'] as num?)?.toInt(),
       hostUserId: (map['host_user_id'] as num?)?.toInt() ?? 0,
@@ -177,10 +210,16 @@ class SessionModel {
       startTime: (map['start_time'] ?? '').toString(),
       timeRange: (map['time_range'] ?? '').toString(),
       durationMinutes: (map['duration_minutes'] as num?)?.toInt() ?? 60,
-      platform: (map['platform'] ?? 'Zoom').toString(),
+      platform: (map['platform'] ?? 'Jitsi Meet').toString(),
       status: (map['status'] ?? 'Confirmed').toString(),
       highlightColorHex: (map['highlight_color_hex'] ?? '#7555F6').toString(),
       notes: (map['notes'] ?? '').toString(),
+      meetingRoom: effectiveRoom,
+      meetingUrl: url.isNotEmpty ? url : 'https://meet.jit.si/$effectiveRoom',
+      callStatus: (map['call_status'] ?? 'Idle').toString(),
+      callStartedAt: (map['call_started_at'] ?? '').toString(),
+      callEndedAt: (map['call_ended_at'] ?? '').toString(),
+      activeParticipants: parsedParticipants,
       messages: rawMsgs == null
           ? const []
           : rawMsgs.map((e) => SessionMessageModel.fromMap(Map<String, dynamic>.from(e as Map))).toList(),

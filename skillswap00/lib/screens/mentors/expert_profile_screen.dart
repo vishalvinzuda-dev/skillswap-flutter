@@ -431,11 +431,12 @@ class _ExpertProfileScreenState extends State<ExpertProfileScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => SendRequestScreen(
+                                    recipientUser: u,
                                     recipientId: u?.id,
                                     recipientName: displayName,
                                     offeringSkill: displaySkillsOffer.isNotEmpty
                                         ? displaySkillsOffer.first
-                                        : 'UI/UX Design',
+                                        : null,
                                   ),
                                 ),
                               );

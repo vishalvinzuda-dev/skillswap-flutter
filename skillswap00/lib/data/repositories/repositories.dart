@@ -227,9 +227,10 @@ abstract class SessionRepository {
     required String startTime,
     required String timeRange,
     int durationMinutes = 90,
-    String platform = 'Zoom',
+    String platform = 'Jitsi Meet',
     String notes = '',
     String highlightColorHex = '#7555F6',
+    String? meetingRoom,
   });
 
   Future<SessionModel> updateSession({
@@ -242,6 +243,7 @@ abstract class SessionRepository {
     String? platform,
     String? status,
     String? notes,
+    String? meetingRoom,
   });
 
   Future<void> deleteSession(int id);
@@ -250,6 +252,22 @@ abstract class SessionRepository {
     required int sessionId,
     required int senderUserId,
     required String message,
+  });
+
+  Future<String> ensureMeetingRoom(int sessionId);
+
+  Stream<SessionModel> watchSession(int sessionId);
+
+  Stream<List<SessionMessageModel>> watchSessionMessages(int sessionId);
+
+  Future<void> updateMeetingState({
+    required int sessionId,
+    String? callStatus,
+    int? userId,
+    String? userName,
+    bool? isJoined,
+    bool? isMuted,
+    bool? isVideoOn,
   });
 }
 

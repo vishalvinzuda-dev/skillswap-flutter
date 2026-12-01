@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../common/widgets/illustrated_avatar.dart';
 import '../../data/data.dart';
 import '../mentors/expert_profile_screen.dart';
-import 'schedule_screen.dart';
+import 'arrange_session_screen.dart';
 import 'meeting_screen.dart';
 
 class SessionDetailsScreen extends StatefulWidget {
@@ -326,17 +326,15 @@ class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Text(
-                                      timeRange,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
+                                Text(
+                                  timeRange,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -369,41 +367,43 @@ class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
                       ),
                     ),
 
-                    if (s != null && s.notes.isNotEmpty) ...[
-                      const SizedBox(height: 20),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'SESSION NOTES',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              s.notes,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xFF334155),
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
+                    const SizedBox(height: 20),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                    ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'SESSION NOTES',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            (s != null && s.notes.trim().isNotEmpty)
+                                ? s.notes.trim()
+                                : 'No session notes added yet.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: (s != null && s.notes.trim().isNotEmpty)
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFF94A3B8),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                     const SizedBox(height: 28),
 
@@ -548,19 +548,68 @@ class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
 
                     const SizedBox(height: 32),
 
-                    if (!isCancelled) ...[
+                    if (isCompleted) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFE0E7FF)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              color: Color(0xFF4F46E5),
+                              size: 22,
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'This skill swap session has been marked as Completed.',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF312E81),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildActionButton(
+                        context,
+                        icon: Icons.event_repeat_rounded,
+                        iconColor: const Color(0xFF7555F6),
+                        borderColor: const Color(0xFF7555F6),
+                        label: 'Schedule Follow-Up Session',
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ArrangeSessionScreen(
+                                initialPartner: _partnerUser,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ] else if (!isCancelled) ...[
                       // Meeting button
                       _buildActionButton(
                         context,
-                        icon: Icons.calendar_month_rounded,
+                        icon: Icons.videocam_rounded,
                         iconColor: const Color(0xFF7555F6),
                         borderColor: const Color(0xFF7555F6),
-                        label: 'Meeting',
+                        label: 'Join Jitsi Video Meeting',
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => MeetingScreen(
+                                session: s,
                                 sessionId: widget.sessionId ?? s?.id,
                                 title: title,
                                 participantName: participantName,
@@ -575,60 +624,58 @@ class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
 
                       const SizedBox(height: 14),
 
-                      if (!isCompleted) ...[
-                        // Reschedule button
-                        _buildActionButton(
-                          context,
-                          icon: Icons.history_rounded,
-                          iconColor: const Color(0xFF64748B),
-                          borderColor: const Color(0xFFE2E8F0),
-                          label: 'Reschedule',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => RescheduleScreen(
-                                  session: s,
-                                  sessionId: widget.sessionId ?? s?.id,
-                                  participantName: participantName,
-                                  participantRole: participantRole,
-                                ),
+                      // Reschedule button
+                      _buildActionButton(
+                        context,
+                        icon: Icons.history_rounded,
+                        iconColor: const Color(0xFF64748B),
+                        borderColor: const Color(0xFFE2E8F0),
+                        label: 'Reschedule',
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ArrangeSessionScreen(
+                                existingSession: s,
+                                initialPartner: _partnerUser,
+                                navigateToDetailsOnSave: false,
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                          _refreshSession();
+                        },
+                      ),
 
-                        const SizedBox(height: 14),
+                      const SizedBox(height: 14),
 
-                        _buildActionButton(
-                          context,
-                          icon: Icons.check_circle_outline_rounded,
-                          iconColor: const Color(0xFF10B981),
-                          borderColor: const Color(0xFFBBF7D0),
-                          label: 'Mark Session Completed',
-                          onTap: _markCompleted,
-                        ),
+                      _buildActionButton(
+                        context,
+                        icon: Icons.check_circle_outline_rounded,
+                        iconColor: const Color(0xFF10B981),
+                        borderColor: const Color(0xFFBBF7D0),
+                        label: 'Mark Session Completed',
+                        onTap: _markCompleted,
+                      ),
 
-                        const SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
-                        // Cancel Session text button
-                        Center(
-                          child: GestureDetector(
-                            onTap: () => _showCancelDialog(context),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                'Cancel Session',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFFEF4444),
-                                ),
+                      // Cancel Session text button
+                      Center(
+                        child: GestureDetector(
+                          onTap: () => _showCancelDialog(context),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'Cancel Session',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFEF4444),
                               ),
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ],
 
                     const SizedBox(height: 20),
@@ -659,20 +706,27 @@ class _SessionDetailsScreenState extends State<SessionDetailsScreen> {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: borderColor, width: 1.5),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: iconColor, size: 20),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF141A28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: iconColor, size: 20),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF141A28),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

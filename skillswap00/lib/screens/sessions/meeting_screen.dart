@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../common/widgets/illustrated_avatar.dart';
 import '../../data/data.dart';
 
-/// Interactive Live / Upcoming Meeting Screen matching the SkillSwap Video Call UI
+/// Interactive Jitsi Meet + Firebase RTDB Video Call Screen
 class MeetingScreen extends StatefulWidget {
+  final SessionModel? session;
   final int? sessionId;
   final String title;
   final String participantName;
@@ -14,12 +16,13 @@ class MeetingScreen extends StatefulWidget {
 
   const MeetingScreen({
     super.key,
+    this.session,
     this.sessionId,
-    this.title = 'UI Design Mentorship',
-    this.participantName = 'Marcus Sterling',
-    this.participantRole = 'Expert UI/UX Designer',
-    this.durationText = '(90 min)',
-    this.timeRange = '02:00 PM - 03:30 PM',
+    this.title = 'SkillSwap Video Session',
+    this.participantName = 'Session Partner',
+    this.participantRole = 'SkillSwap Mentor',
+    this.durationText = '(60 min)',
+    this.timeRange = 'Scheduled Session',
   });
 
   @override
@@ -27,61 +30,114 @@ class MeetingScreen extends StatefulWidget {
 }
 
 class _MeetingScreenState extends State<MeetingScreen> {
-  // Timer state (starts at 12:45 to match design, ticks upwards)
-  late int _elapsedSeconds;
+  SessionModel? _liveSession;
+  StreamSubscription<SessionModel>? _sessionSub;
+  StreamSubscription<List<SessionMessageModel>>? _messagesSub;
+
+  int _elapsedSeconds = 0;
   Timer? _callTimer;
 
-  // In-call toggles
+  // In-call state synced with Jitsi & Firebase RTDB
   bool _isMuted = false;
   bool _isVideoOn = true;
   bool _isSpeakerOn = true;
-  bool _isFrontCamera = true;
+  bool _isScreenSharing = false;
   bool _isTileExpanded = false;
+  bool _isJoiningJitsi = false;
+  bool _isInJitsiCall = false;
 
-  // Meeting chat messages (loaded from Firebase RTDB when sessionId is set)
-  final List<Map<String, String>> _chatMessages = [];
+  String _meetingRoom = '';
+  String _meetingUrl = '';
   String _sessionNotes = '';
+  List<SessionMessageModel> _messages = [];
+
+  int? get _effectiveSessionId =>
+      widget.sessionId ?? widget.session?.id ?? _liveSession?.id;
 
   @override
   void initState() {
     super.initState();
-    // 12 minutes and 45 seconds = 765 seconds
-    _elapsedSeconds = 765;
-    _startTimer();
-    if (widget.sessionId != null) {
-      _loadMessages();
-    } else {
-      _chatMessages.addAll([
-        {
-          'sender': widget.participantName,
-          'text': 'Hey! Ready when you are with the links.',
-          'time': '12:40 PM',
-        },
-      ]);
-    }
+    _liveSession = widget.session;
+    _sessionNotes = widget.session?.notes ?? '';
+    _meetingRoom = widget.session?.effectiveMeetingRoom ?? _fallbackRoomName();
+    _meetingUrl =
+        widget.session?.effectiveMeetingUrl ??
+        'https://meet.jit.si/$_meetingRoom';
+    _syncElapsedFromSession(widget.session);
+    _initFirebaseSession();
   }
 
-  Future<void> _loadMessages() async {
+  String _fallbackRoomName() {
+    final id = widget.sessionId ?? widget.session?.id;
+    if (id != null && id > 0) return 'skillswap-session-$id';
+    final slug = widget.title
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    return 'skillswap-${slug.isEmpty ? 'meeting' : slug}';
+  }
+
+  Future<void> _initFirebaseSession() async {
+    final sid = _effectiveSessionId;
+    if (sid == null || sid <= 0) return;
+
     try {
-      final detail = await AppState.instance.sessions.getSessionDetails(widget.sessionId!);
-      final uid = AppState.instance.currentUserId;
+      final room = await AppState.instance.sessions.ensureMeetingRoom(sid);
+      final detail = await AppState.instance.sessions.getSessionDetails(sid);
       if (mounted) {
         setState(() {
+          _liveSession = detail;
+          _meetingRoom = room;
+          _meetingUrl = 'https://meet.jit.si/$room';
           _sessionNotes = detail.notes;
-          _chatMessages
-            ..clear()
-            ..addAll(detail.messages.map((m) => {
-                  'sender': m.senderUserId == uid ? 'You' : m.senderName,
-                  'text': m.message,
-                  'time': m.timeLabel,
-                }));
+          _messages = detail.messages;
         });
+        _syncElapsedFromSession(detail);
       }
+
+      _sessionSub = AppState.instance.sessions.watchSession(sid).listen((s) {
+        if (!mounted) return;
+        setState(() {
+          _liveSession = s;
+          if (s.effectiveMeetingRoom.isNotEmpty) {
+            _meetingRoom = s.effectiveMeetingRoom;
+            _meetingUrl = s.effectiveMeetingUrl;
+          }
+          _sessionNotes = s.notes;
+        });
+        _syncElapsedFromSession(s);
+      });
+
+      _messagesSub = AppState.instance.sessions
+          .watchSessionMessages(sid)
+          .listen((msgs) {
+            if (!mounted) return;
+            setState(() {
+              _messages = msgs;
+            });
+          });
     } catch (_) {}
   }
 
-  void _startTimer() {
-    _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+  void _syncElapsedFromSession(SessionModel? s) {
+    if (s != null && s.isCallLive && s.callStartedAt.isNotEmpty) {
+      final started = DateTime.tryParse(s.callStartedAt);
+      if (started != null) {
+        final diff = DateTime.now().difference(started).inSeconds;
+        _elapsedSeconds = diff > 0 ? diff : 0;
+      }
+      _ensureTimerRunning();
+    } else if (_isInJitsiCall) {
+      _ensureTimerRunning();
+    } else if (!(s?.isCallLive ?? false)) {
+      _callTimer?.cancel();
+      _callTimer = null;
+    }
+  }
+
+  void _ensureTimerRunning() {
+    if (_callTimer != null && _callTimer!.isActive) return;
+    _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {
           _elapsedSeconds++;
@@ -93,17 +149,178 @@ class _MeetingScreenState extends State<MeetingScreen> {
   @override
   void dispose() {
     _callTimer?.cancel();
+    _sessionSub?.cancel();
+    _messagesSub?.cancel();
     super.dispose();
   }
 
   String _formatCallDuration(int totalSeconds) {
-    final minutes = totalSeconds ~/ 60;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
     final seconds = totalSeconds % 60;
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _joinJitsiCall() async {
+    if (_isJoiningJitsi) return;
+    setState(() => _isJoiningJitsi = true);
+
+    final user = AppState.instance.currentUser;
+    final displayName = (user != null && user.name.trim().isNotEmpty)
+        ? user.name.trim()
+        : 'SkillSwap Member';
+    final sid = _effectiveSessionId;
+    final title = _liveSession?.title ?? widget.title;
+
+    try {
+      final launchedNative = await JitsiMeetingService.instance
+          .joinSessionMeeting(
+            sessionId: sid,
+            roomName: _meetingRoom,
+            subject: title,
+            displayName: displayName,
+            email: user?.email,
+            avatarUrl: user?.avatarUrl,
+            startAudioMuted: _isMuted,
+            startVideoMuted: !_isVideoOn,
+            onConferenceJoined: () {
+              if (!mounted) return;
+              setState(() => _isInJitsiCall = true);
+              _ensureTimerRunning();
+            },
+            onConferenceTerminated: () {
+              if (!mounted) return;
+              setState(() => _isInJitsiCall = false);
+              _callTimer?.cancel();
+              _callTimer = null;
+            },
+            onAudioMutedChanged: (muted) {
+              if (mounted) setState(() => _isMuted = muted);
+            },
+            onVideoMutedChanged: (muted) {
+              if (mounted) setState(() => _isVideoOn = !muted);
+            },
+          );
+
+      if (!mounted) return;
+      setState(() {
+        _isInJitsiCall = true;
+      });
+      _ensureTimerRunning();
+
+      if (!launchedNative) {
+        await Clipboard.setData(ClipboardData(text: _meetingUrl));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Jitsi native video runs on Android/iOS. Firebase synced & meeting link copied: $_meetingUrl',
+            ),
+            backgroundColor: const Color(0xFF7555F6),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not start Jitsi call: $e'),
+            backgroundColor: const Color(0xFFEF4444),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isJoiningJitsi = false);
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    final nextMuted = !_isMuted;
+    setState(() => _isMuted = nextMuted);
+    await JitsiMeetingService.instance.setAudioMuted(nextMuted);
+    final sid = _effectiveSessionId;
+    final uid = AppState.instance.currentUserId;
+    if (sid != null && sid > 0 && uid > 0) {
+      await AppState.instance.sessions.updateMeetingState(
+        sessionId: sid,
+        userId: uid,
+        isMuted: nextMuted,
+      );
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(nextMuted ? 'Microphone muted' : 'Microphone unmuted'),
+        duration: const Duration(seconds: 1),
+        backgroundColor: const Color(0xFF1F293D),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  Future<void> _toggleVideo() async {
+    final nextVideoOn = !_isVideoOn;
+    setState(() => _isVideoOn = nextVideoOn);
+    await JitsiMeetingService.instance.setVideoMuted(!nextVideoOn);
+    final sid = _effectiveSessionId;
+    final uid = AppState.instance.currentUserId;
+    if (sid != null && sid > 0 && uid > 0) {
+      await AppState.instance.sessions.updateMeetingState(
+        sessionId: sid,
+        userId: uid,
+        isVideoOn: nextVideoOn,
+      );
+    }
+  }
+
+  Future<void> _leaveCall() async {
+    await JitsiMeetingService.instance.hangUp();
+    final sid = _effectiveSessionId;
+    final uid = AppState.instance.currentUserId;
+    if (sid != null && sid > 0) {
+      try {
+        await AppState.instance.sessions.updateMeetingState(
+          sessionId: sid,
+          callStatus: 'Ended',
+          userId: uid > 0 ? uid : null,
+          isJoined: false,
+        );
+      } catch (_) {}
+    }
+    _callTimer?.cancel();
+    if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = _liveSession;
+    final uid = AppState.instance.currentUserId;
+    final title = s?.title ?? widget.title;
+    final participantName = (s != null && uid > 0)
+        ? s.participantNameFor(uid)
+        : widget.participantName;
+    final participantRole = (s != null && uid > 0)
+        ? s.participantRoleFor(uid)
+        : widget.participantRole;
+    final durationText = s?.durationText ?? widget.durationText;
+    final timeRange = s?.timeRange ?? widget.timeRange;
+    final isLive = _isInJitsiCall || (s?.isCallLive ?? false);
+    final callStatusLabel = isLive
+        ? 'Live • ${_formatCallDuration(_elapsedSeconds)}'
+        : (s?.callStatus == 'Ended'
+              ? 'Call Ended • Ready to Rejoin'
+              : 'Ready • Jitsi Meet');
+
+    final activeCount =
+        s?.activeParticipants.values.where((p) => p['joined'] == true).length ??
+        0;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0E131F),
       body: SafeArea(
@@ -114,13 +331,183 @@ class _MeetingScreenState extends State<MeetingScreen> {
               child: GestureDetector(
                 onTap: () {
                   if (_isTileExpanded) {
-                    setState(() {
-                      _isTileExpanded = false;
-                    });
+                    setState(() => _isTileExpanded = false);
                   }
                 },
                 child: Container(
                   color: const Color(0xFF0E131F),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(height: 60),
+                      // Jitsi Meet Room Card
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF161E2E),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: isLive
+                                ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                                : const Color(0xFF28364C),
+                            width: 1.4,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: isLive
+                                    ? const Color(
+                                        0xFF10B981,
+                                      ).withValues(alpha: 0.16)
+                                    : const Color(
+                                        0xFF7555F6,
+                                      ).withValues(alpha: 0.18),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.videocam_rounded,
+                                color: isLive
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF9F85FF),
+                                size: 32,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              isLive
+                                  ? 'Jitsi Video Room Active'
+                                  : 'Join Jitsi Video Call',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Room: $_meetingRoom',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF94A3B8),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (activeCount > 0) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFF10B981,
+                                  ).withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  '$activeCount participant${activeCount == 1 ? '' : 's'} connected in Firebase',
+                                  style: const TextStyle(
+                                    color: Color(0xFF10B981),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: ElevatedButton.icon(
+                                onPressed: _isJoiningJitsi
+                                    ? null
+                                    : _joinJitsiCall,
+                                icon: _isJoiningJitsi
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.video_call_rounded,
+                                        size: 22,
+                                      ),
+                                label: Text(
+                                  _isJoiningJitsi
+                                      ? 'Connecting...'
+                                      : (isLive
+                                            ? 'Open Jitsi Call View'
+                                            : 'Start / Join Video Call'),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF7555F6),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            GestureDetector(
+                              onTap: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: _meetingUrl),
+                                );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Copied Jitsi room link: $_meetingUrl',
+                                    ),
+                                    backgroundColor: const Color(0xFF1F293D),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.link_rounded,
+                                    color: Color(0xFF94A3B8),
+                                    size: 15,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      _meetingUrl,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 11.5,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -132,7 +519,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
               right: 20,
               child: Row(
                 children: [
-                  // Circular Back Button
                   GestureDetector(
                     onTap: () => _confirmExitCall(context),
                     child: Container(
@@ -153,16 +539,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       ),
                     ),
                   ),
-
                   const SizedBox(width: 16),
-
-                  // Session Title & Live Recording / Call Duration
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.title,
+                          title,
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -175,19 +558,19 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            // Red Live Recording Dot
                             Container(
                               width: 7,
                               height: 7,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEF4444),
+                              decoration: BoxDecoration(
+                                color: isLive
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF94A3B8),
                                 shape: BoxShape.circle,
                               ),
                             ),
                             const SizedBox(width: 6),
-                            // Duration text (e.g. 12:45)
                             Text(
-                              _formatCallDuration(_elapsedSeconds),
+                              callStatusLabel,
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -204,24 +587,22 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
             ),
 
-            // Video Preview Tile (Top-Right as per screenshot)
+            // Compact Self-Preview Tile (Top-Right)
             Positioned(
-              top: 90,
-              right: 24,
+              top: 84,
+              right: 20,
               child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isTileExpanded = !_isTileExpanded;
-                  });
-                },
+                onTap: () => setState(() => _isTileExpanded = !_isTileExpanded),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 260),
+                  duration: const Duration(milliseconds: 240),
                   curve: Curves.easeInOut,
-                  width: _isTileExpanded ? MediaQuery.of(context).size.width - 48 : 150,
-                  height: _isTileExpanded ? 280 : 195,
+                  width: _isTileExpanded
+                      ? MediaQuery.of(context).size.width - 40
+                      : 108,
+                  height: _isTileExpanded ? 220 : 136,
                   decoration: BoxDecoration(
                     color: const Color(0xFF212B3B),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: const Color(0xFF334155).withValues(alpha: 0.8),
                       width: 1.5,
@@ -238,47 +619,44 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Video Feed / Avatar
                       if (_isVideoOn)
                         Positioned(
-                          bottom: -15,
+                          bottom: -10,
                           child: SizedBox(
-                            width: _isTileExpanded ? 210 : 140,
-                            height: _isTileExpanded ? 260 : 190,
+                            width: _isTileExpanded ? 170 : 100,
+                            height: _isTileExpanded ? 200 : 130,
                             child: const CustomPaint(
                               painter: IllustratedAvatarPainter(),
                             ),
                           ),
                         )
                       else
-                        Center(
+                        const Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            children: const [
+                            children: [
                               Icon(
                                 Icons.videocam_off_rounded,
                                 color: Color(0xFF94A3B8),
-                                size: 36,
+                                size: 28,
                               ),
-                              SizedBox(height: 8),
+                              SizedBox(height: 6),
                               Text(
-                                'Video Paused',
+                                'Camera Off',
                                 style: TextStyle(
                                   color: Color(0xFF94A3B8),
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
                           ),
                         ),
-
-                      // Top right indicators on video tile
                       Positioned(
-                        top: 10,
-                        right: 10,
+                        top: 8,
+                        right: 8,
                         child: Container(
-                          padding: const EdgeInsets.all(5),
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.45),
                             shape: BoxShape.circle,
@@ -288,7 +666,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                                 ? Icons.fullscreen_exit_rounded
                                 : Icons.fullscreen_rounded,
                             color: Colors.white.withValues(alpha: 0.85),
-                            size: 16,
+                            size: 14,
                           ),
                         ),
                       ),
@@ -303,7 +681,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
               left: 24,
               bottom: 114,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF141C2B).withValues(alpha: 0.95),
                   borderRadius: BorderRadius.circular(18),
@@ -322,7 +703,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Avatar with online status indicator
                     Stack(
                       children: [
                         Container(
@@ -346,7 +726,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
                             width: 10,
                             height: 10,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF10B981),
+                              color: isLive
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFF94A3B8),
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: const Color(0xFF141C2B),
@@ -357,16 +739,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(width: 12),
-
-                    // Name and Role
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          widget.participantName,
+                          participantName,
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -376,7 +755,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          widget.participantRole,
+                          participantRole,
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
@@ -416,58 +795,42 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    // 1. Microphone Toggle Button
                     _buildDockButton(
-                      icon: _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      icon: _isMuted
+                          ? Icons.mic_off_rounded
+                          : Icons.mic_rounded,
                       backgroundColor: _isMuted
                           ? const Color(0xFFEF4444)
                           : const Color(0xFF263246),
                       iconColor: Colors.white,
-                      onTap: () {
-                        setState(() {
-                          _isMuted = !_isMuted;
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              _isMuted ? 'Microphone muted' : 'Microphone unmuted',
-                            ),
-                            duration: const Duration(seconds: 1),
-                            backgroundColor: const Color(0xFF1F293D),
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: _toggleMute,
                     ),
-
-                    // 2. Purple Clock / Session Details Button
                     _buildDockButton(
                       icon: Icons.access_time_filled_rounded,
                       backgroundColor: const Color(0xFF7555F6),
                       iconColor: Colors.white,
-                      onTap: () => _showSessionInfoSheet(context),
+                      onTap: () => _showSessionInfoSheet(
+                        context,
+                        title: title,
+                        participantName: participantName,
+                        participantRole: participantRole,
+                        timeRange: timeRange,
+                        durationText: durationText,
+                        isLive: isLive,
+                      ),
                     ),
-
-                    // 3. Calendar Agenda / Notes Button
                     _buildDockButton(
                       icon: Icons.calendar_month_rounded,
                       backgroundColor: const Color(0xFF263246),
                       iconColor: Colors.white,
                       onTap: () => _showAgendaSheet(context),
                     ),
-
-                    // 4. More Options (...) Button
                     _buildDockButton(
                       icon: Icons.more_horiz_rounded,
                       backgroundColor: const Color(0xFF263246),
                       iconColor: Colors.white,
                       onTap: () => _showMoreOptionsSheet(context),
                     ),
-
-                    // 5. End Call Red Button
                     _buildDockButton(
                       icon: Icons.call_end_rounded,
                       backgroundColor: const Color(0xFFF43F5E),
@@ -499,17 +862,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
           color: backgroundColor,
           shape: BoxShape.circle,
         ),
-        child: Icon(
-          icon,
-          color: iconColor,
-          size: 22,
-        ),
+        child: Icon(icon, color: iconColor, size: 22),
       ),
     );
   }
 
-  // Session Info Sheet (Purple Clock Button)
-  void _showSessionInfoSheet(BuildContext context) {
+  void _showSessionInfoSheet(
+    BuildContext context, {
+    required String title,
+    required String participantName,
+    required String participantRole,
+    required String timeRange,
+    required String durationText,
+    required bool isLive,
+  }) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF141C2B),
@@ -536,19 +902,34 @@ class _MeetingScreenState extends State<MeetingScreen> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                    color:
+                        (isLive
+                                ? const Color(0xFF10B981)
+                                : const Color(0xFF7555F6))
+                            .withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.circle, color: Color(0xFF10B981), size: 8),
-                      SizedBox(width: 5),
+                      Icon(
+                        Icons.circle,
+                        color: isLive
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFF7555F6),
+                        size: 8,
+                      ),
+                      const SizedBox(width: 5),
                       Text(
-                        'Live Session',
+                        isLive ? 'Live on Jitsi' : 'Jitsi Meet Ready',
                         style: TextStyle(
-                          color: Color(0xFF10B981),
+                          color: isLive
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF9F85FF),
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -569,7 +950,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              widget.title,
+              title,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 18,
@@ -586,13 +967,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
               child: Column(
                 children: [
-                  _buildInfoRow('Mentor', widget.participantName),
+                  _buildInfoRow('Participant', participantName),
                   const Divider(color: Color(0xFF2A374E), height: 18),
-                  _buildInfoRow('Role', widget.participantRole),
+                  _buildInfoRow('Role', participantRole),
                   const Divider(color: Color(0xFF2A374E), height: 18),
-                  _buildInfoRow('Scheduled Time', widget.timeRange),
+                  _buildInfoRow('Scheduled Time', timeRange),
                   const Divider(color: Color(0xFF2A374E), height: 18),
-                  _buildInfoRow('Total Duration', widget.durationText),
+                  _buildInfoRow('Duration', durationText),
+                  const Divider(color: Color(0xFF2A374E), height: 18),
+                  _buildInfoRow('Jitsi Room', _meetingRoom),
                 ],
               ),
             ),
@@ -614,19 +997,23 @@ class _MeetingScreenState extends State<MeetingScreen> {
             fontWeight: FontWeight.w500,
           ),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
     );
   }
 
-  // Agenda & Notes Sheet (Calendar Button)
   void _showAgendaSheet(BuildContext context) {
     final noteController = TextEditingController(text: _sessionNotes);
     showModalBottomSheet(
@@ -659,26 +1046,25 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
             const SizedBox(height: 18),
             const Text(
-              'Meeting Agenda & Notes',
+              'Session Notes (Firebase Synced)',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 16),
-            _buildAgendaItem('1. Portfolio project breakdown & walkthrough', true),
-            _buildAgendaItem('2. Design system component structure review', true),
-            _buildAgendaItem('3. Interactive prototype polish & micro-interactions', false),
-            _buildAgendaItem('4. Next career steps & Q&A discussion', false),
-            if (_sessionNotes.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Saved Note: $_sessionNotes',
-                style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+            const SizedBox(height: 12),
+            Text(
+              _sessionNotes.isNotEmpty
+                  ? _sessionNotes
+                  : 'No shared notes saved yet for this session.',
+              style: const TextStyle(
+                color: Color(0xFFCBD5E1),
+                fontSize: 13,
+                height: 1.4,
               ),
-            ],
-            const SizedBox(height: 14),
+            ),
+            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -696,7 +1082,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       style: const TextStyle(color: Colors.white, fontSize: 13),
                       decoration: const InputDecoration(
                         hintText: 'Add or update meeting note...',
-                        hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        hintStyle: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
                         border: InputBorder.none,
                       ),
                     ),
@@ -705,9 +1094,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     onTap: () async {
                       final newNote = noteController.text.trim();
                       setState(() => _sessionNotes = newNote);
-                      if (widget.sessionId != null) {
+                      final sid = _effectiveSessionId;
+                      if (sid != null && sid > 0) {
                         await AppState.instance.sessions.updateSession(
-                          id: widget.sessionId!,
+                          id: sid,
                           notes: newNote,
                         );
                         AppState.instance.notifyDataChanged();
@@ -727,7 +1117,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
                         color: Color(0xFF7555F6),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 16),
+                      child: const Icon(
+                        Icons.arrow_upward_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
                     ),
                   ),
                 ],
@@ -739,34 +1133,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
     );
   }
 
-  Widget _buildAgendaItem(String text, bool isCompleted) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Icon(
-            isCompleted ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-            color: isCompleted ? const Color(0xFF10B981) : const Color(0xFF64748B),
-            size: 18,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: isCompleted ? const Color(0xFFCBD5E1) : const Color(0xFF94A3B8),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                decoration: isCompleted ? TextDecoration.lineThrough : null,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // More Options Action Sheet (...)
   void _showMoreOptionsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -790,44 +1156,36 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
               const SizedBox(height: 20),
               _buildOptionTile(
-                icon: _isVideoOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+                icon: _isVideoOn
+                    ? Icons.videocam_rounded
+                    : Icons.videocam_off_rounded,
                 title: _isVideoOn ? 'Turn Off Video' : 'Turn On Video',
-                iconColor: _isVideoOn ? const Color(0xFF7555F6) : const Color(0xFFEF4444),
-                onTap: () {
-                  setState(() {
-                    _isVideoOn = !_isVideoOn;
-                  });
+                iconColor: _isVideoOn
+                    ? const Color(0xFF7555F6)
+                    : const Color(0xFFEF4444),
+                onTap: () async {
+                  await _toggleVideo();
                   setModalState(() {});
-                  Navigator.pop(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx);
                 },
               ),
               _buildOptionTile(
-                icon: Icons.flip_camera_ios_rounded,
-                title: _isFrontCamera ? 'Switch to Back Camera' : 'Switch to Front Camera',
-                iconColor: const Color(0xFF38BDF8),
-                onTap: () {
-                  setState(() {
-                    _isFrontCamera = !_isFrontCamera;
-                  });
-                  setModalState(() {});
-                  Navigator.pop(ctx);
-                },
-              ),
-              _buildOptionTile(
-                icon: _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_mute_rounded,
-                title: _isSpeakerOn ? 'Switch to Earpiece' : 'Switch to Speaker',
+                icon: _isSpeakerOn
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_mute_rounded,
+                title: _isSpeakerOn
+                    ? 'Switch to Earpiece'
+                    : 'Switch to Speaker',
                 iconColor: const Color(0xFFF59E0B),
                 onTap: () {
-                  setState(() {
-                    _isSpeakerOn = !_isSpeakerOn;
-                  });
+                  setState(() => _isSpeakerOn = !_isSpeakerOn);
                   setModalState(() {});
                   Navigator.pop(ctx);
                 },
               ),
               _buildOptionTile(
                 icon: Icons.chat_bubble_outline_rounded,
-                title: 'In-Call Messages',
+                title: 'In-Call Messages (Firebase)',
                 iconColor: const Color(0xFF10B981),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -836,14 +1194,22 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
               _buildOptionTile(
                 icon: Icons.screen_share_rounded,
-                title: 'Share Screen',
+                title: _isScreenSharing ? 'Stop Screen Share' : 'Share Screen',
                 iconColor: const Color(0xFFA855F7),
-                onTap: () {
+                onTap: () async {
+                  final next = !_isScreenSharing;
+                  setState(() => _isScreenSharing = next);
+                  await JitsiMeetingService.instance.toggleScreenShare(next);
+                  if (!ctx.mounted) return;
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Screen sharing requested...'),
-                      backgroundColor: Color(0xFF7555F6),
+                    SnackBar(
+                      content: Text(
+                        next
+                            ? 'Screen sharing enabled in Jitsi'
+                            : 'Screen sharing stopped',
+                      ),
+                      backgroundColor: const Color(0xFF7555F6),
                     ),
                   );
                 },
@@ -888,13 +1254,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
     );
   }
 
-  // In-call Chat Sheet
-  Future<void> _showChatSheet(BuildContext context) async {
-    if (widget.sessionId != null) {
-      await _loadMessages();
-      if (!context.mounted) return;
-    }
+  void _showChatSheet(BuildContext context) {
     final textController = TextEditingController();
+    final uid = AppState.instance.currentUserId;
+    final sid = _effectiveSessionId;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -902,157 +1265,198 @@ class _MeetingScreenState extends State<MeetingScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setChatState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SizedBox(
-            height: 380,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF334155),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'In-Call Messages',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Expanded(
-                  child: _chatMessages.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'No messages yet. Say hello!',
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                          ),
-                        )
-                      : ListView.builder(
-                    itemCount: _chatMessages.length,
-                    itemBuilder: (ctx, i) {
-                      final msg = _chatMessages[i];
-                      final isMe = msg['sender'] == 'You';
-                      return Align(
-                        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: isMe
-                                ? const Color(0xFF7555F6)
-                                : const Color(0xFF1E283A),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Column(
-                            crossAxisAlignment:
-                                isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                msg['text']!,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                msg['time']!,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.6),
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
+        child: SizedBox(
+          height: 380,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E283A),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF2A374E)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: textController,
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
-                          decoration: const InputDecoration(
-                            hintText: 'Type a message...',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () async {
-                          final msgText = textController.text.trim();
-                          if (msgText.isNotEmpty) {
-                            setState(() {
-                              _chatMessages.add({
-                                'sender': 'You',
-                                'text': msgText,
-                                'time': 'Just now',
-                              });
-                            });
-                            setChatState(() {});
-                            textController.clear();
-                            if (widget.sessionId != null && AppState.instance.currentUserId > 0) {
-                              await AppState.instance.sessions.sendSessionMessage(
-                                sessionId: widget.sessionId!,
-                                senderUserId: AppState.instance.currentUserId,
-                                message: msgText,
-                              );
-                            }
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF7555F6),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.send_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                      ),
-                    ],
+                    color: const Color(0xFF334155),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'In-Call Messages',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: sid != null && sid > 0
+                    ? StreamBuilder<List<SessionMessageModel>>(
+                        stream: AppState.instance.sessions.watchSessionMessages(
+                          sid,
+                        ),
+                        initialData: _messages,
+                        builder: (ctx, snap) {
+                          final list = snap.data ?? _messages;
+                          if (list.isEmpty) {
+                            return const Center(
+                              child: Text(
+                                'No messages yet. Say hello!',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            );
+                          }
+                          return ListView.builder(
+                            itemCount: list.length,
+                            itemBuilder: (ctx, i) {
+                              final msg = list[i];
+                              final isMe = msg.senderUserId == uid;
+                              return Align(
+                                alignment: isMe
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isMe
+                                        ? const Color(0xFF7555F6)
+                                        : const Color(0xFF1E283A),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: isMe
+                                        ? CrossAxisAlignment.end
+                                        : CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        isMe ? 'You' : msg.senderName,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.7,
+                                          ),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        msg.message,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        msg.timeLabel,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.6,
+                                          ),
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      )
+                    : const Center(
+                        child: Text(
+                          'Messages are synced when a session is selected.',
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E283A),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF2A374E)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: textController,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'Type a message...',
+                          hintStyle: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 13,
+                          ),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () async {
+                        final msgText = textController.text.trim();
+                        if (msgText.isEmpty ||
+                            sid == null ||
+                            sid <= 0 ||
+                            uid <= 0)
+                          return;
+                        textController.clear();
+                        await AppState.instance.sessions.sendSessionMessage(
+                          sessionId: sid,
+                          senderUserId: uid,
+                          message: msgText,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF7555F6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  // End Call Confirmation Dialog
   void _confirmExitCall(BuildContext context) {
     showDialog(
       context: context,
@@ -1061,10 +1465,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'Leave Meeting?',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w800,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
         ),
         content: const Text(
           'Are you sure you want to leave this session? You can rejoin anytime before it concludes.',
@@ -1075,7 +1476,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
             onPressed: () => Navigator.pop(dialogCtx),
             child: const Text(
               'Stay in Call',
-              style: TextStyle(color: Color(0xFFCBD5E1), fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: Color(0xFFCBD5E1),
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           ElevatedButton(
@@ -1086,9 +1490,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(dialogCtx);
-              Navigator.pop(context);
+              await _leaveCall();
             },
             child: const Text(
               'Leave Call',

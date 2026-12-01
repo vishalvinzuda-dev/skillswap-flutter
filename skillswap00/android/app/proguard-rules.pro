@@ -16,3 +16,13 @@
 # Kotlin Coroutines and Reflection support
 -dontwarn kotlin.**
 -dontwarn kotlinx.**
+
+# Jitsi Meet SDK & WebRTC
+-keep class org.jitsi.meet.sdk.** { *; }
+-keep class org.jitsi.jitsi_meet_flutter_sdk.** { *; }
+-keep class com.facebook.react.** { *; }
+-keep class com.facebook.hermes.** { *; }
+-keep class org.webrtc.** { *; }
+-dontwarn org.jitsi.**
+-dontwarn com.facebook.**
+-dontwarn org.webrtc.**

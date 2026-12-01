@@ -11,6 +11,7 @@ export 'profile/edit_profile_screen.dart';
 export 'mentors/find_mentor_screen.dart';
 export 'mentors/expert_profile_screen.dart';
 export 'mentors/ui_designers_screen.dart';
+export 'sessions/arrange_session_screen.dart';
 export 'sessions/schedule_screen.dart';
 export 'sessions/session_details_screen.dart';
 export 'sessions/meeting_screen.dart';

@@ -1048,13 +1048,17 @@ class RtdbSessionRepository implements SessionRepository {
     required String startTime,
     required String timeRange,
     int durationMinutes = 90,
-    String platform = 'Zoom',
+    String platform = 'Jitsi Meet',
     String notes = '',
     String highlightColorHex = '#7555F6',
+    String? meetingRoom,
   }) async {
     final id = await _nextId('sessions');
     final hostDoc = await _getDocMap('users', hostUserId);
     final guestDoc = await _getDocMap('users', guestUserId);
+    final room = (meetingRoom != null && meetingRoom.trim().isNotEmpty)
+        ? meetingRoom.trim()
+        : 'skillswap-session-$id';
     final data = {
       'id': id,
       'uid': 'ses_$id',
@@ -1074,6 +1078,9 @@ class RtdbSessionRepository implements SessionRepository {
       'status': 'Confirmed',
       'notes': notes,
       'highlight_color_hex': highlightColorHex,
+      'meeting_room': room,
+      'meeting_url': 'https://meet.jit.si/$room',
+      'call_status': 'Idle',
       'created_at': DateTime.now().toIso8601String(),
     };
     await _ref('sessions/$id').set(data);
@@ -1098,6 +1105,7 @@ class RtdbSessionRepository implements SessionRepository {
     String? platform,
     String? status,
     String? notes,
+    String? meetingRoom,
   }) async {
     final updates = <String, dynamic>{};
     if (title != null) updates['title'] = title;
@@ -1108,6 +1116,11 @@ class RtdbSessionRepository implements SessionRepository {
     if (platform != null) updates['platform'] = platform;
     if (status != null) updates['status'] = status;
     if (notes != null) updates['notes'] = notes;
+    if (meetingRoom != null && meetingRoom.trim().isNotEmpty) {
+      final room = meetingRoom.trim();
+      updates['meeting_room'] = room;
+      updates['meeting_url'] = 'https://meet.jit.si/$room';
+    }
     await _ref('sessions/$id').update(updates);
     return SessionModel.fromMap((await _getDocMap('sessions', id))!);
   }
@@ -1135,6 +1148,83 @@ class RtdbSessionRepository implements SessionRepository {
     };
     await _ref('session_messages/$id').set(data);
     return SessionMessageModel.fromMap(data);
+  }
+
+  @override
+  Future<String> ensureMeetingRoom(int sessionId) async {
+    final doc = await _getDocMap('sessions', sessionId);
+    final existing = (doc?['meeting_room'] ?? '').toString().trim();
+    if (existing.isNotEmpty) return existing;
+    final room = 'skillswap-session-$sessionId';
+    await _ref('sessions/$sessionId').update({
+      'meeting_room': room,
+      'meeting_url': 'https://meet.jit.si/$room',
+      if ((doc?['call_status'] ?? '').toString().isEmpty) 'call_status': 'Idle',
+    });
+    return room;
+  }
+
+  @override
+  Stream<SessionModel> watchSession(int sessionId) {
+    return _ref('sessions/$sessionId').onValue.map((event) {
+      final raw = event.snapshot.value;
+      if (raw is Map) {
+        return SessionModel.fromMap(_toMap(raw));
+      }
+      return SessionModel.fromMap({'id': sessionId});
+    });
+  }
+
+  @override
+  Stream<List<SessionMessageModel>> watchSessionMessages(int sessionId) {
+    return _ref('session_messages').onValue.map((event) {
+      final allMsgs = _extractMaps(event.snapshot.value);
+      final filtered = allMsgs
+          .where((m) => (m['session_id'] as num?)?.toInt() == sessionId)
+          .toList()
+        ..sort((a, b) => ((a['id'] as num?) ?? 0).compareTo((b['id'] as num?) ?? 0));
+      return filtered.map(SessionMessageModel.fromMap).toList();
+    });
+  }
+
+  @override
+  Future<void> updateMeetingState({
+    required int sessionId,
+    String? callStatus,
+    int? userId,
+    String? userName,
+    bool? isJoined,
+    bool? isMuted,
+    bool? isVideoOn,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+    final updates = <String, dynamic>{};
+    if (callStatus != null) {
+      updates['call_status'] = callStatus;
+      if (callStatus == 'Live') {
+        final doc = await _getDocMap('sessions', sessionId);
+        if ((doc?['call_started_at'] ?? '').toString().isEmpty) {
+          updates['call_started_at'] = now;
+        }
+        updates['call_ended_at'] = '';
+      } else if (callStatus == 'Ended') {
+        updates['call_ended_at'] = now;
+      }
+    }
+    if (updates.isNotEmpty) {
+      await _ref('sessions/$sessionId').update(updates);
+    }
+    if (userId != null && userId > 0) {
+      final participantUpdates = <String, dynamic>{
+        'user_id': userId,
+        if (userName != null) 'name': userName,
+        if (isJoined != null) 'joined': isJoined,
+        if (isMuted != null) 'muted': isMuted,
+        if (isVideoOn != null) 'video_on': isVideoOn,
+        'updated_at': now,
+      };
+      await _ref('sessions/$sessionId/participants/$userId').update(participantUpdates);
+    }
   }
 }
 

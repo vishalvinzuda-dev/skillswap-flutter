@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/data.dart';
+import 'arrange_session_screen.dart';
 import 'session_details_screen.dart';
 import 'meeting_screen.dart';
 import '../mentors/find_mentor_screen.dart';
@@ -161,7 +162,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           );
         }).toList();
         if (jumpToFirst && _allEvents.isNotEmpty) {
-          _selectedDate = _allEvents.first.date;
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+          final upcoming = _allEvents
+              .where((e) => !e.date.isBefore(today))
+              .toList();
+          _selectedDate =
+              upcoming.isNotEmpty ? upcoming.first.date : _allEvents.last.date;
         }
       });
     } catch (_) {}
@@ -490,16 +497,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ],
                           ),
                           GestureDetector(
-                            onTap: () {
-                              Navigator.push(
+                            onTap: () async {
+                              final saved = await Navigator.push<SessionModel>(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const FindMentorScreen(),
+                                  builder: (_) => ArrangeSessionScreen(
+                                    initialDate: _selectedDate,
+                                    navigateToDetailsOnSave: false,
+                                  ),
                                 ),
                               );
+                              if (saved != null && mounted) {
+                                setState(() => _selectedDate = saved.sessionDate);
+                              }
+                              _loadEvents();
                             },
                             child: const Text(
-                              '+ Book Session',
+                              '+ Arrange Session',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -532,24 +546,31 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ),
 
-            // Bottom Book New Session Button
+            // Bottom Arrange New Session Button
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: SizedBox(
                 width: double.infinity,
                 height: 54,
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
+                  onPressed: () async {
+                    final saved = await Navigator.push<SessionModel>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const FindMentorScreen(),
+                        builder: (_) => ArrangeSessionScreen(
+                          initialDate: _selectedDate,
+                          navigateToDetailsOnSave: false,
+                        ),
                       ),
                     );
+                    if (saved != null && mounted) {
+                      setState(() => _selectedDate = saved.sessionDate);
+                    }
+                    _loadEvents();
                   },
                   icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
                   label: const Text(
-                    'Book New Session',
+                    'Arrange New Session',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -625,16 +646,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(
+              onPressed: () async {
+                final saved = await Navigator.push<SessionModel>(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const FindMentorScreen(),
+                    builder: (_) => ArrangeSessionScreen(
+                      initialDate: _selectedDate,
+                      navigateToDetailsOnSave: false,
+                    ),
                   ),
                 );
+                if (saved != null && mounted) {
+                  setState(() => _selectedDate = saved.sessionDate);
+                }
+                _loadEvents();
               },
-              icon: const Icon(Icons.search_rounded, size: 16),
-              label: const Text('Find a Mentor'),
+              icon: const Icon(Icons.event_available_rounded, size: 16),
+              label: const Text('Arrange Session'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF7555F6),
                 foregroundColor: Colors.white,
@@ -644,6 +672,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 10,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const FindMentorScreen(),
+                  ),
+                );
+              },
+              child: const Text(
+                'Browse Mentors',
+                style: TextStyle(
+                  color: Color(0xFF7555F6),
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -763,7 +809,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  event.location == 'Zoom' ||
+                                  event.location == 'Jitsi Meet' ||
+                                          event.location == 'Zoom' ||
                                           event.location == 'Google Meet'
                                       ? Icons.videocam_rounded
                                       : Icons.place_rounded,
@@ -896,6 +943,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => MeetingScreen(
+                                    session: event.rawSession,
                                     sessionId: event.rawSession?.id,
                                     title: event.title,
                                     participantName: event.participantName,
@@ -982,18 +1030,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         ),
                         const SizedBox(width: 8),
                         GestureDetector(
-                          onTap: () {
-                            Navigator.push(
+                          onTap: () async {
+                            final updated = await Navigator.push<SessionModel>(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => RescheduleScreen(
-                                  session: event.rawSession,
-                                  sessionId: event.rawSession?.id,
-                                  participantName: event.participantName,
-                                  participantRole: event.participantRole,
+                                builder: (_) => ArrangeSessionScreen(
+                                  existingSession: event.rawSession,
+                                  navigateToDetailsOnSave: false,
                                 ),
                               ),
                             );
+                            if (updated != null && mounted) {
+                              setState(() => _selectedDate = updated.sessionDate);
+                            }
+                            _loadEvents();
                           },
                           child: Container(
                             width: 38,
@@ -1067,7 +1117,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
       'range': '10:00 AM - 11:00 AM',
       'duration': '60 min',
       'minutes': '60',
-      'platform': 'Zoom',
+      'platform': 'Jitsi Meet',
       'label': 'Morning Session',
     },
     {
@@ -1075,7 +1125,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
       'range': '02:30 PM - 03:15 PM',
       'duration': '45 min',
       'minutes': '45',
-      'platform': 'Google Meet',
+      'platform': 'Jitsi Meet',
       'label': 'Afternoon Session',
     },
     {
@@ -1083,7 +1133,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
       'range': '05:00 PM - 06:30 PM',
       'duration': '90 min',
       'minutes': '90',
-      'platform': 'Zoom',
+      'platform': 'Jitsi Meet',
       'label': 'Evening Deep Dive',
     },
   ];
